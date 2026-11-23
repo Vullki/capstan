@@ -139,7 +139,7 @@ The icon draws the capstan's job: a brushed-silver block lowered into its bay. S
 
 ## License
 
-[MIT](LICENSE) © 2026 VULLKI. Bundled fonts and icons keep their own licenses (see [LICENSE](LICENSE)).
+[MIT](LICENSE) © 2026 VULLKI. Bundled fonts and icons keep their own licenses (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## Changelog
 
