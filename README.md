@@ -146,7 +146,7 @@ docs/superpowers/    design specs and implementation plans
 
 ## Design
 
-The interface follows **Brushed Silver Noir**, VULLKI's design system: a pure black stage, glass surfaces, brushed-silver metal type, and almost no colour. The one exception is the crimson wolf eye, which marks "Won't run". Behind it all moves a live **Mist** shader, kept light (half resolution, 24 fps, paused when hidden) so the GPU stays free for your models. See [`design/DESIGN.md`](design/DESIGN.md).
+The interface follows **Brushed Silver Noir**, the VULLKI design system: a pure black stage, glass surfaces, brushed-silver metal type, and almost no colour. The one exception is the crimson wolf eye, which marks "Won't run". Behind it all moves a live **Mist** shader, kept light (half resolution, 24 fps, paused when hidden) so the GPU stays free for your models. See [`design/DESIGN.md`](design/DESIGN.md).
 
 The icon draws the capstan's job: a brushed-silver block lowered into its bay. Sources and every size are in [`design/icon/`](design/icon/).
 
@@ -172,4 +172,4 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-<p align="center"><sub>Made by <b>VULLKI</b></sub></p>
+<p align="center"><sub>Made by <b>VULLKI</b> · <a href="https://vullki.com">vullki.com</a></sub></p>
