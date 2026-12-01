@@ -79,3 +79,56 @@ class HfLoginTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+
+
+def _read(*parts):
+    with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
+        return f.read()
+
+
+class CliPackagingTest(unittest.TestCase):
+    """1.6.0: capstan-cli.exe beside Capstan.exe, a Store alias, and the installer's bin on PATH."""
+
+    def test_spec_builds_two_exes(self):
+        spec = _read("packaging", "capstan.spec")
+        self.assertIn('name="capstan-cli"', spec)
+        self.assertIn("console=True", spec)
+        self.assertIn("capstan_cli.py", spec)
+        for mod in ("cli.inspect", "cli.models", "cli.queue", "cli.upgrade"):
+            self.assertIn(mod, spec)            # imported by name at run time: PyInstaller can't see them
+
+    def test_manifest_has_alias(self):
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(_read("packaging", "msix", "AppxManifest.xml"))
+        apps = {a.get("Id"): a for a in root.iter() if a.tag.endswith("}Application")}
+        cli = apps["CapstanCli"]
+        self.assertEqual(cli.get("Executable"), "capstan-cli.exe")
+        ve = next(e for e in cli.iter() if e.tag.endswith("}VisualElements"))
+        self.assertEqual(ve.get("AppListEntry"), "none")
+        alias = next(e for e in cli.iter() if e.tag.endswith("}ExecutionAlias"))
+        self.assertEqual(alias.get("Alias"), "capstan.exe")
+        self.assertEqual(apps["Capstan"].get("Executable"), "Capstan.exe")
+
+    def test_iss_adds_bin_to_user_path(self):
+        iss = _read("packaging", "installer", "capstan.iss")
+        self.assertIn("ChangesEnvironment=yes", iss)
+        self.assertIn('Name: "addtopath"', iss)
+        self.assertIn(r"{app}\bin", iss)
+        self.assertIn("Environment", iss)
+        self.assertIn("CurUninstallStepChanged", iss)   # the PATH entry goes away on uninstall
+
+    def test_cli_entry_handles_worker_flag(self):
+        src = _read("app", "capstan_cli.py")
+        self.assertIn('sys.argv[1] == "--worker"', src)
+        self.assertIn("worker.main()", src)
+
+    def test_launcher_forwards_raw_args_and_exit_code(self):
+        cs = _read("packaging", "launcher", "capstan.cs")
+        self.assertIn("capstan-cli.exe", cs)
+        self.assertIn("Environment.CommandLine", cs)
+        self.assertIn("ExitCode", cs)
+        self.assertIn("SetConsoleCtrlHandler", cs)
+

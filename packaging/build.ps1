@@ -55,6 +55,10 @@ VSVersionInfo(
 )
 "@
   [IO.File]::WriteAllText((Join-Path $work 'version_info.txt'), $vi, (New-Object Text.UTF8Encoding $false))
+  $viCli = $vi.Replace("'FileDescription', 'Capstan'", "'FileDescription', 'Capstan command line'").
+    Replace("'InternalName', 'Capstan'", "'InternalName', 'capstan-cli'").
+    Replace("'OriginalFilename', 'Capstan.exe'", "'OriginalFilename', 'capstan-cli.exe'")
+  [IO.File]::WriteAllText((Join-Path $work 'version_info_cli.txt'), $viCli, (New-Object Text.UTF8Encoding $false))
   Invoke-Tool 'PyInstaller' { & $py -m PyInstaller --noconfirm --clean --log-level WARN --distpath $dist --workpath (Join-Path $work 'pyi') (Join-Path $pkg 'capstan.spec') }
   $bad = Get-ChildItem -Recurse (Join-Path $dist 'Capstan') -Filter 'Satoshi-*'
   if ($bad) { throw "Satoshi must not be bundled: $($bad.FullName -join ', ')" }
@@ -62,13 +66,26 @@ VSVersionInfo(
 $app = Join-Path $dist 'Capstan'
 if (-not (Test-Path (Join-Path $app 'Capstan.exe'))) { throw "No bundle at $app" }
 
+# The `capstan` command must answer from the bundle before anything ships.
+$cliExe = Join-Path $app 'capstan-cli.exe'
+$said = & $cliExe version --json | Out-String
+if ($LASTEXITCODE -or ($said -notmatch [regex]::Escape("""version"": ""$ver"""))) { throw "capstan-cli.exe version check failed: $said" }
+Write-Host "capstan-cli.exe answers $ver" -ForegroundColor White
+
 # ── 2. Installer for GitHub (Inno Setup) ────────────────────────────────────
 if ($Skip -notcontains 'installer') {
+  # bin\capstan.exe: the tiny launcher that goes on PATH (compiled with the .NET Framework that ships with Windows).
+  $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+  if (-not (Test-Path $csc)) { throw ".NET Framework compiler not found at $csc" }
+  $launcherDir = Join-Path $work 'launcher'
+  New-Item -ItemType Directory -Force $launcherDir | Out-Null
+  $launcher = Join-Path $launcherDir 'capstan.exe'
+  Invoke-Tool 'csc (launcher)' { & $csc /nologo /optimize+ /target:exe "/out:$launcher" "/win32icon:$(Join-Path $root 'app\ui\assets\capstan.ico')" (Join-Path $pkg 'launcher\capstan.cs') }
   $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
             "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
             "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
   if (-not $iscc) { throw 'Inno Setup 6 not found (winget install JRSoftware.InnoSetup)' }
-  Invoke-Tool 'Inno Setup' { & $iscc /Qp "/DAppVersion=$ver" "/DSourceDir=$app" "/DOutDir=$out" (Join-Path $pkg 'installer\capstan.iss') }
+  Invoke-Tool 'Inno Setup' { & $iscc /Qp "/DAppVersion=$ver" "/DSourceDir=$app" "/DOutDir=$out" "/DLauncher=$launcher" (Join-Path $pkg 'installer\capstan.iss') }
 }
 
 # ── 3. Microsoft Store package (MSIX) ───────────────────────────────────────
