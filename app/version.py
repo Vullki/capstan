@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import sys
 
-VERSION = "1.5.1"
+VERSION = "1.6.0"
 
 
 def is_packaged() -> bool:

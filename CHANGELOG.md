@@ -4,9 +4,23 @@ All notable changes to Capstan (called DΛЯK Pull before 1.2.0). The format fol
 
 ## [Unreleased]
 
-Repository and listing changes since 1.5.1; the app itself is unchanged.
+**1.6.0, not released yet** (version bumped on branch `feat/cli`): the `capstan` command line. Design: `docs/superpowers/specs/2026-12-01-capstan-cli-design.md`; plan: `docs/superpowers/plans/2026-12-01-capstan-cli.md`.
+
+### Added
+- **The `capstan` command**, for terminals, scripts and AI agents. It runs the same engine as the window: `status`, `machine`, `queue`, `library`, `settings` (get / set, validated), `version`, `doctor`, `search` (`--fits` adds the best quant for this PC), `check` (every quant's fit, or one with `--quant`), `download`, `pause` / `resume` / `cancel` / `clear`, `rm` (to the Recycle Bin), `login` / `logout` / `whoami`, `open`, `upgrade`, `help`, `commands`.
+- **Made for agents:** `--json` on every command (NDJSON for progress), fixed exit codes (0 ok, 1 failed, 2 usage, 3 not found, 4 won't fit / no disk, 5 Hugging Face refused, 6 paused), never a prompt, `--yes` for anything that removes or overrides, and `capstan commands --json` describes the whole tool.
+- **Downloads from the terminal land in the window's queue.** The window and the command talk over a private named pipe (per Windows user and per build, with a key in the data folder). With the window closed, `capstan download` opens it minimized and returns the job id; `--wait` follows to the end; `--here` downloads in the terminal, and the window takes over if it opens meanwhile.
+- **Vision downloads bring their projector** (mmproj, F16 first); split GGUFs come as one download; `--mmproj none` skips it.
+- **`capstan upgrade`** checks GitHub Releases; installer builds update in place with `--yes` (Setup checked against the release's SHA-256 first). Store builds point to the Store / `winget upgrade`.
+- **Install:** the Store package registers the alias `capstan`; the GitHub installer puts `bin\capstan.exe` on the user PATH (a setup checkbox, removed on uninstall); from source, `capstan.cmd`.
 
 ### Changed
+- **One Capstan window at a time.** Starting it again (or `capstan open <repo>`) brings the open window forward and opens the repo there, instead of a second window with its own queue writing the same file.
+- **New launch flag `--minimized`**, used when the command opens the window for a download.
+- The version lives in `app/version.py` (read by the app, the CLI and `packaging/build.ps1`).
+- **Bigger download:** the command is its own exe with its own copy of the Python modules (installer about 26 MB, Store package about 31 MB).
+
+### Repository and listing (since 1.5.1)
 - **README:** release, Windows, Python, NVIDIA and license badges; **Download for Windows** and **Run from source** buttons; Microsoft's official **Get it from Microsoft** badge, centred, 180 px wide.
 - **README banner** (`docs/images/capstan-rig.jpg`): Capstan on a desktop rig with an RTX 3060. The same image now opens the Product Hunt gallery, followed by a VULLKI desk scene and the two real screenshots, and it is the link-preview image of the story page.
 - **Screenshots retaken from 1.5.1** (`docs/screenshot-search.png` 1920×1080, `docs/screenshot-repo.png` 1440×1000), so they show the new title bar. Same views and same model as before. They replaced the screenshots on the [Microsoft Store listing](https://apps.microsoft.com/detail/9PDMZQ06VL6B), the [Product Hunt](https://www.producthunt.com/posts/capstan) gallery and the images on the [story page](https://vullki.com/tools/capstan/).

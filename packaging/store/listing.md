@@ -45,7 +45,7 @@ An NVIDIA GPU is needed for the VRAM readings and fit lights. Without one, searc
 
 ## What's new in this version
 
-First release on the Microsoft Store.
+1.6.0: the capstan command. Type capstan in any terminal to search Hugging Face, check which quants fit your PC, download, and see the queue and your library. Every command can answer in JSON for scripts and AI agents. Downloads started from the terminal appear in Capstan's queue.
 
 ## Product features (one per line)
 
@@ -54,6 +54,7 @@ First release on the Microsoft Store.
 - Live Hugging Face search with model type badges
 - Resumable downloads with SHA-256 verification
 - Library of the models already on your drives
+- A capstan command for terminals, scripts and AI agents
 - No account, no telemetry: talks only to Hugging Face
 
 ## Search terms (max 7)

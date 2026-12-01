@@ -63,7 +63,8 @@ Capstan answers that **before** the download. It reads each model's header strai
 - **Resumable, verified downloads.** Pausing keeps a `.part` file, and resuming continues from the same byte. Every file is checked against Hugging Face's SHA-256. Files keep their real names, in the folder you choose (no hashed blobs).
 - **Split GGUFs** (`-00001-of-00003`) count as one model; **mmproj** vision projectors are listed separately.
 - **Library** of everything in your model folders: show in folder, copy path, open the source repo, or move to the Recycle Bin.
-- **Gated repos** work with your `hf auth login` token.
+- **Gated repos** work with your Hugging Face token (Settings, `capstan login`, or `hf auth login`).
+- **A `capstan` command** for terminals, scripts and AI agents: search, fit checks, downloads, the queue, the library and settings, all with `--json`. See [Command line](#command-line).
 
 <p align="center">
   <img src="docs/screenshot-repo.png" width="880" alt="A repo's quants, each with a fit light for this PC">
@@ -120,9 +121,44 @@ To build the installer and the Store package yourself, see [`packaging/README.md
 | `--view library` | Starts on Library (also `queue`, `settings`) |
 | `--debug` | WebView dev tools (from source, `Capstan (debug).bat` also shows a console) |
 
-**Gated models:** paste a Hugging Face read token in **Settings → Hugging Face account** (or run `hf auth login` once, if you have the CLI).
+**Gated models:** paste a Hugging Face read token in **Settings → Hugging Face account**, or pipe it to `capstan login` (or run `hf auth login` once, if you have that CLI).
 
 **First run:** Capstan downloads its display font (Satoshi) from Fontshare once, in the background, into its data folder. Until then, and if you're offline, it uses the bundled Inter Display.
+
+## Command line
+
+Capstan installs a **`capstan`** command (Microsoft Store build: an app alias; GitHub installer: `bin` on your PATH, a checkbox in setup; from source: `capstan.cmd` in the repo). It drives the same engine as the window, so an AI agent helping you can see what Capstan is doing instead of digging through its files.
+
+```powershell
+capstan                                   # what's going on + every command
+capstan search qwen3 4b --fits            # live Hub search, with the best quant that fits this PC
+capstan check bartowski/Llama-3.2-3B-Instruct-GGUF --ctx 8192
+capstan download bartowski/Llama-3.2-3B-Instruct-GGUF Q4_K_M
+capstan queue
+capstan doctor                            # is everything OK here, and where every file lives
+```
+
+| Group | Commands |
+|---|---|
+| Inspect | `status` · `machine` · `queue` · `library` · `settings` · `version` · `doctor` |
+| Models | `search <words> [--type] [--sort] [--fits]` · `check <repo or link> [--quant] [--ctx] [--judge] [--kv]` |
+| Act | `download <repo> <quant or file> [--to] [--mmproj] [--wait] [--here]` · `pause` / `resume` / `cancel <id>` · `clear` · `rm <file>` · `settings set <key> <value>` · `login` · `logout` · `whoami` · `open [repo] [--view]` |
+| Update | `upgrade [--yes]` |
+| Help | `help [command]` · `commands` |
+
+**Downloads** go to the Capstan window's queue, so they show up live there. If the window is closed, `capstan download` opens it minimized, hands it the download and returns the job id at once. `--wait` stays and reports progress until it finishes; `--here` downloads in the terminal instead (Ctrl+C pauses; if you open the window meanwhile, it takes over and the terminal keeps reporting). A vision model brings its projector (`mmproj`, F16 when there is one); split GGUFs come as one download.
+
+**Safe by default.** Nothing ever asks a question. Anything that removes or overrides needs `--yes`: `rm` moves a model to the Recycle Bin, `cancel` deletes a partial file, and `download` refuses a quant that won't run or a drive that's too full. `login` reads the token from stdin or `HF_TOKEN`, never from the command line, and never prints it.
+
+**Exit codes:** `0` ok · `1` failed · `2` bad usage · `3` not found · `4` won't fit or not enough disk · `5` Hugging Face refused (gated, bad token, offline) · `6` paused, not finished.
+
+### For AI agents
+
+- Add **`--json`** to any command: one JSON document on stdout (progress with `--wait` is one JSON object per line, ending with `{"type": "result", ...}`). Errors are `{"error": {"code", "message"}}` with the exit code above.
+- **`capstan commands --json`** lists every command, option and exit code in one call.
+- A download returns a job id straight away; check it with `capstan queue --json`, or follow it with `--wait`.
+- `capstan check <repo> --quant Q4_K_M` exits `4` when that quant won't run on this PC, so you can test before you fetch.
+- `capstan doctor --json` explains a broken setup: GPU, WebView2, data folder, Hugging Face reachability, token, and every file path.
 
 ## Where things live
 
@@ -136,10 +172,17 @@ To build the installer and the Store package yourself, see [`packaging/README.md
 
 ```
 app/
-  main.py            window (pywebview, frameless) + taskbar identity
-  api.py             the bridge the UI calls; window drag/resize
+  main.py            window (pywebview, frameless) + taskbar identity; one window at a time
+  api.py             the bridge the UI calls; window drag/resize; queue owner for the CLI
+  version.py         the version, and which build is running (store, installer, source)
+  capstan_cli.py     the `capstan` command (built as capstan-cli.exe)
+  cli/               its commands: inspect, models, queue (+ the --here session), upgrade
   core/
     hub.py           search (with the type filter), link parsing, file listing, quant grouping
+    check.py         fit per quant and which files a download fetches (window + CLI)
+    account.py       Hugging Face login (window + CLI)
+    service.py       the private pipe between the window and the `capstan` command
+    upgrade.py       newer release check, verified installer update
     modeltype.py     what a model does: type badges and filter buckets from Hub metadata
     gguf.py          GGUF header reader over HTTP range requests
     fit.py           memory estimate
@@ -155,7 +198,8 @@ tests/               unittest suite: python -m unittest discover -s tests
 packaging/
   build.ps1          one command: app bundle, GitHub installer, Store package
   capstan.spec       PyInstaller recipe (Satoshi is never bundled)
-  installer/         Inno Setup script for Capstan-<version>-Setup.exe
+  installer/         Inno Setup script for Capstan-<version>-Setup.exe (+ bin on PATH)
+  launcher/          bin\capstan.exe for the installer build (runs capstan-cli.exe)
   msix/              Store manifest, logo set and its generator
   store/             Microsoft Store listing text and privacy policy
 tools/
