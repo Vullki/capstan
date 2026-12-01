@@ -93,6 +93,26 @@ class WindowOwnerTest(unittest.TestCase):
         self.assertEqual(self.owner.events, [{"type": "queue", "jobs": []}])
 
 
+class OwnQueueTest(unittest.TestCase):
+    def test_handed_jobs_resume_as_soon_as_the_window_owns_the_pipe(self):
+        class Q:
+            resumed = None
+
+            def resume_ids(self, ids):
+                Q.resumed = ids
+
+        class A:
+            _queue, _owner = Q(), None
+
+        class O:
+            def start(self):
+                return True
+        a = A()
+        self.assertTrue(main_mod.own_queue(a, O(), {"action": "own", "handed": ["x"]}))
+        self.assertEqual(Q.resumed, ["x"])
+        self.assertIsNotNone(a._owner)
+
+
 class StartOrForwardTest(unittest.TestCase):
     def test_second_start_forwards_show(self):
         sent = []

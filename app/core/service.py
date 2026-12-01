@@ -41,19 +41,28 @@ def key_path() -> str:
 
 
 def load_key() -> bytes:
+    """The shared secret. Created once, atomically: a window and a terminal starting together
+    must not each write their own key."""
+    import time
     p = key_path()
-    try:
-        with open(p, "rb") as f:
-            k = f.read()
-        if len(k) >= 16:
-            return k
-    except OSError:
-        pass
-    k = os.urandom(32)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, "wb") as f:
-        f.write(k)
-    return k
+    for _ in range(50):
+        try:
+            with open(p, "rb") as f:
+                k = f.read()
+            if len(k) >= 32:
+                return k
+        except FileNotFoundError:
+            try:
+                fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0))
+            except FileExistsError:
+                continue          # someone else is writing it right now: read theirs
+            k = os.urandom(32)
+            with os.fdopen(fd, "wb") as f:
+                f.write(k)
+            return k
+        time.sleep(0.01)          # a writer is mid-way: give it a moment
+    raise ServiceError("key_unreadable", f"Couldn't read {p}.")
 
 
 class Owner:

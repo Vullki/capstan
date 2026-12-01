@@ -106,6 +106,20 @@ class ServiceTest(ServiceTestBase):
         self.assertIsNone(service.request("ping"))
         self.assertTrue(self.owner().start())
 
+    def test_key_created_once_under_a_race(self):
+        keys, barrier = [], threading.Barrier(8)
+
+        def grab():
+            barrier.wait()
+            keys.append(service.load_key())
+        ts = [threading.Thread(target=grab) for _ in range(8)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(5)
+        self.assertEqual(len(set(keys)), 1)
+        self.assertEqual(len(keys[0]), 32)
+
     def test_pipe_name_has_build_kind(self):
         with mock.patch.dict(os.environ, {"CAPSTAN_PIPE": ""}):
             self.assertIn(r"\\.\pipe\capstan-store-", service.pipe_name("store"))

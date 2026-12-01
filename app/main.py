@@ -90,6 +90,17 @@ def _bind(owner, tries: int = 50) -> bool:
     return False
 
 
+def own_queue(api, owner, c: dict) -> bool:
+    """Take the pipe and, if a terminal handed its downloads over, resume them right away
+    (not when the window is shown: a minimized start may not be shown for a long time)."""
+    if not _bind(owner):
+        return False
+    api._owner = owner
+    if c.get("handed"):
+        api._queue.resume_ids(c["handed"])
+    return True
+
+
 def main():
     debug = "--debug" in sys.argv
 
@@ -103,10 +114,8 @@ def main():
     _set_app_id()
     api = Api(open_target=open_target, view=view)
     owner = service.Owner("window", api._owner_handlers())
-    if _bind(owner):
-        api._owner = owner
-    elif claim(open_target, view)["action"] == "forwarded":   # lost a race to another window
-        return
+    if not own_queue(api, owner, c) and claim(open_target, view)["action"] == "forwarded":
+        return                                                   # lost a race to another window
     window = webview.create_window(
         TITLE,
         url=os.path.join(HERE, "ui", "index.html"),
@@ -124,13 +133,8 @@ def main():
         owner.stop()
         api._owner = None
 
-    def shown():
-        _set_window_icon(window)
-        if c["handed"]:
-            api._queue.resume_ids(c["handed"])   # the terminal's downloads carry on here
-
     window.events.closing += closing
-    window.events.shown += shown
+    window.events.shown += lambda: _set_window_icon(window)
     # private_mode: no persistent WebView cache, so an update is never hidden behind stale CSS/JS
     webview.start(debug=debug, http_server=True, private_mode=True,
                   storage_path=os.path.join(store.DATA_DIR, "webview"))
