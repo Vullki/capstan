@@ -4,14 +4,13 @@ from __future__ import annotations
 import ctypes
 import json
 import os
-import re
 import subprocess
 import sys
 import threading
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
-from core import fit, fonts, gguf, hub, machine, store
+from core import account, check, fonts, hub, machine, store
 from core.downloads import Queue
 
 from version import VERSION  # noqa: E402  (one place: app/version.py)
@@ -28,10 +27,7 @@ def _safe(fn):
     return wrap
 
 
-def _folder_name(repo_id: str) -> str:
-    name = repo_id.split("/", 1)[-1]
-    name = re.sub(r"[-_.]?gguf$", "", name, flags=re.IGNORECASE)
-    return re.sub(r'[<>:"/\\|?*]', "_", name) or "model"
+_folder_name = check.folder_name   # kept for callers of the old name
 
 
 class Api:
@@ -77,37 +73,15 @@ class Api:
         return fonts.data()
 
     def _whoami(self):
-        try:
-            from huggingface_hub import whoami
-            return whoami().get("name")
-        except Exception:
-            return None
+        return account.whoami()
 
     @_safe
     def hf_login(self, token):
-        """Save a Hugging Face token, the same way `hf auth login` does (the installed app has no hf CLI)."""
-        token = (token or "").strip()
-        if not token.startswith("hf_"):
-            return {"error": "That isn't a Hugging Face token: they start with hf_."}
-        from huggingface_hub import login, whoami
-        try:
-            name = whoami(token=token).get("name")
-        except Exception:
-            return {"error": "Hugging Face didn't accept that token. Check it at huggingface.co/settings/tokens."}
-        login(token=token, add_to_git_credential=False, skip_if_logged_in=False)
-        # Whoever requests actually go out as (an HF_TOKEN variable wins over the saved token).
-        return {"user": self._whoami() or name}
+        return account.login(token)
 
     @_safe
     def hf_logout(self):
-        """Remove the active saved token only. huggingface_hub's logout() would also delete
-        every named token the hf CLI keeps, for every tool on the machine."""
-        from huggingface_hub import constants
-        try:
-            os.remove(constants.HF_TOKEN_PATH)
-        except FileNotFoundError:
-            pass   # nothing saved: already logged out
-        return {"user": self._whoami()}
+        return account.logout()
 
     @_safe
     def settings(self, patch=None):
@@ -136,30 +110,15 @@ class Api:
 
     @_safe
     def shape(self, repo_id, header_file, revision=None):
-        key = f"{repo_id}@{revision or 'main'}:{header_file}"
-        s = store.cached_shape(key)
-        if s and s.get("layers"):
-            return {"shape": s, "cached": True}
-        meta = gguf.read_metadata(repo_id, header_file, revision)
-        s = gguf.model_shape(meta)
-        if not s.get("layers"):
-            # No layers means this isn't a model header (calibration data, a tokenizer...).
-            # An empty shape would zero the KV cache and make every quant look like it fits.
-            return {"shape": None, "cached": False}
-        store.cache_shape(key, s)
-        return {"shape": s, "cached": False}
+        c = store.cached_shape(f"{repo_id}@{revision or 'main'}:{header_file}")
+        cached = bool(c and c.get("layers"))
+        return {"shape": check.shape_for(repo_id, header_file, revision), "cached": cached}
 
     @_safe
     def fit(self, items, shape, ctx, judge="free", kv_type="f16", text=True):
         """items: [{key, size}] -> {key: estimate}. Judged against the live machine.
         text=False: not a chat model (image/video/music/TTS/embeddings), so no KV cache."""
-        m = machine.snapshot()
-        g = m["gpu"]
-        vram = (g["free"] if judge == "free" else g["total"]) if g else 0
-        ram = m["ram"]["available"] if judge == "free" else m["ram"]["total"]
-        kvb = store.KV_BYTES.get(kv_type, 2.0)
-        return {"vram": vram, "ram": ram, "gpu": bool(g),
-                "est": {it["key"]: fit.estimate(int(it["size"]), shape, int(ctx), vram, ram, kvb, text=bool(text)) for it in items}}
+        return check.fit_items(items, shape, ctx, judge, kv_type, text)
 
     # ── downloads ─────────────────────────────────────────────────────
     @_safe
