@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from core import fit, fonts, gguf, hub, machine, store
 from core.downloads import Queue
 
-VERSION = "1.5.1"
+from version import VERSION  # noqa: E402  (one place: app/version.py)
 _pool = ThreadPoolExecutor(max_workers=4)
 
 

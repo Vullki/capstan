@@ -19,23 +19,11 @@ import webview  # noqa: E402
 
 from api import Api  # noqa: E402
 from core import store  # noqa: E402
+from version import is_packaged as _is_packaged  # noqa: E402
 
 TITLE = "Capstan"
 APP_ID = "VULLKI.Capstan"   # must match the shortcut (tools/install-shortcut.ps1)
 ICON = os.path.join(HERE, "ui", "assets", "capstan.ico")
-
-
-def _is_packaged() -> bool:
-    """True inside the Microsoft Store (MSIX) package, where Windows owns the app's identity."""
-    if sys.platform != "win32":
-        return False
-    try:
-        import ctypes
-        n = ctypes.c_uint32(0)
-        # ERROR_INSUFFICIENT_BUFFER (122) = has a package; APPMODEL_ERROR_NO_PACKAGE (15700) = doesn't
-        return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(n), None) == 122
-    except Exception:
-        return False
 
 
 def _set_app_id():

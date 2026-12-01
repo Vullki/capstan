@@ -27,9 +27,9 @@ New-Item -ItemType Directory -Force $work, $out | Out-Null
 $py = Join-Path $root '.venv\Scripts\python.exe'
 if (-not (Test-Path $py)) { throw ".venv not found. See packaging\README.md." }
 
-# One version for everything: VERSION in app\api.py.
-$m = Select-String -Path (Join-Path $root 'app\api.py') -Pattern '^VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"'
-if (-not $m) { throw 'VERSION = "x.y.z" not found in app\api.py' }
+# One version for everything: VERSION in app\version.py.
+$m = Select-String -Path (Join-Path $root 'app\version.py') -Pattern '^VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"'
+if (-not $m) { throw 'VERSION = "x.y.z" not found in app\version.py' }
 $ver = $m.Matches[0].Groups[1].Value
 $v = $ver.Split('.')
 Write-Host "Capstan $ver" -ForegroundColor White

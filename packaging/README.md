@@ -8,7 +8,7 @@ One script builds all three pieces from the source in `app/`:
 | `Capstan-<version>.msix` | MSIX package, unsigned (Microsoft signs it) | Microsoft Store (Partner Center) |
 | `dist/Capstan/` | The app bundle both are made from (PyInstaller, one folder) | not shipped on its own |
 
-The version comes from `VERSION` in `app/api.py`. The MSIX gets `<version>.0`, because the Store needs the fourth number to be 0.
+The version comes from `VERSION` in `app/version.py`. The MSIX gets `<version>.0`, because the Store needs the fourth number to be 0.
 
 ## One-time setup
 
@@ -77,7 +77,7 @@ Paste-ready listing text, age-rating answers and certification notes: [`store/li
 
 ## Updating
 
-Bump `VERSION` in `app/api.py`, add a CHANGELOG entry, run `build.ps1`, send the new `.msix` to the Store (below), and attach the new `Setup.exe` to a GitHub release. The installer's `AppId` in `installer/capstan.iss` must never change: Windows uses it to recognise an upgrade.
+Bump `VERSION` in `app/version.py`, add a CHANGELOG entry, run `build.ps1`, send the new `.msix` to the Store (below), and attach the new `Setup.exe` to a GitHub release. The installer's `AppId` in `installer/capstan.iss` must never change: Windows uses it to recognise an upgrade.
 
 ### Store updates with the Microsoft Store Developer CLI (no portal)
 
