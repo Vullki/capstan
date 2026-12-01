@@ -53,10 +53,23 @@ def _load(name: str, default):
 
 
 def _save(name: str, data) -> None:
-    tmp = _path(name) + ".tmp"
+    # The window and `capstan` commands are separate processes now: each writes its own temp file,
+    # and the swap retries while another process holds the target for a moment.
+    tmp = f"{_path(name)}.{os.getpid()}.{threading.get_ident()}.tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1, ensure_ascii=False)
-    os.replace(tmp, _path(name))
+    for attempt in range(20):
+        try:
+            os.replace(tmp, _path(name))
+            return
+        except PermissionError:
+            if attempt == 19:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                raise
+            time.sleep(0.05)
 
 
 # ── settings ────────────────────────────────────────────────────────────
@@ -155,6 +168,55 @@ def scan_library() -> list[dict]:
 
 
 # ── Recycle Bin ─────────────────────────────────────────────────────────
+DRIVE_FIXED = 3
+
+
+def _drive_type(root: str) -> int:
+    return ctypes.windll.kernel32.GetDriveTypeW(root) if sys.platform == "win32" else DRIVE_FIXED
+
+
+def _bin_settings(root: str) -> dict:
+    """The Recycle Bin's per-volume settings (NukeOnDelete, MaxCapacity in MB), {} if unknown."""
+    if sys.platform != "win32":
+        return {}
+    import winreg
+    buf = ctypes.create_unicode_buffer(64)
+    if not ctypes.windll.kernel32.GetVolumeNameForVolumeMountPointW(root, buf, 64):
+        return {}
+    guid = buf.value[buf.value.find("{"):buf.value.find("}") + 1]
+    out = {}
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            rf"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{guid}") as k:
+            for name in ("NukeOnDelete", "MaxCapacity"):
+                try:
+                    out[name] = winreg.QueryValueEx(k, name)[0]
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return out
+
+
+def recycle_refusal(path: str) -> str | None:
+    """Why Windows would delete this file permanently instead of recycling it (None = safe).
+    SHFileOperation's 'allow undo' silently becomes a real delete on drives without a bin,
+    with the bin turned off, or for files bigger than the bin."""
+    path = os.path.abspath(path)
+    root = os.path.splitdrive(path)[0] + "\\"
+    if _drive_type(root) != DRIVE_FIXED:
+        return f"{root} is a network or removable drive with no Recycle Bin: Windows would delete the file permanently."
+    b = _bin_settings(root)
+    if b.get("NukeOnDelete"):
+        return f"The Recycle Bin is turned off for {root}: Windows would delete the file permanently."
+    cap = b.get("MaxCapacity")
+    size = os.path.getsize(path)
+    if cap and size > cap * 1024 * 1024:
+        return (f"The file ({size / 1024 ** 3:.1f} GB) is bigger than the Recycle Bin on {root} "
+                f"({cap / 1024:.1f} GB): Windows would delete it permanently.")
+    return None
+
+
 def recycle(path: str) -> bool:
     """Move a file to the Recycle Bin (recoverable), never a permanent delete."""
     if sys.platform != "win32":

@@ -17,14 +17,19 @@ from core import account, machine, service, store
 from version import VERSION, install_kind
 
 gb = render.gb
+STDIN_WAIT = 5.0      # seconds `login` waits for a piped token before trying HF_TOKEN
 
 
 # ── helpers other commands use too ────────────────────────────────────
-def owner_role() -> str | None:
-    """"window", "cli", None (nobody owns the queue) or "unreachable"."""
+def owner_role(strict: bool = False) -> str | None:
+    """"window", "cli", None (nobody owns the queue) or "unreachable".
+    strict=True: an owner we can't talk to (hung, re-keyed, other version) is an error with its
+    real reason, because acting without it would mean a second writer on queue.json."""
     try:
         r = service.request("ping", timeout=3)
-    except service.ServiceError:
+    except service.ServiceError as e:
+        if strict:
+            raise CliError(FAILED, e.code, e.message)
         return "unreachable"
     return r.get("role") if r else None
 
@@ -154,6 +159,9 @@ def rm(ns, out):
         raise CliError(USAGE, "not_a_model", f"{path} isn't a model file; capstan rm only removes models.")
     if not ns.yes:
         raise CliError(USAGE, "needs_yes", f"Add --yes to move {path} to the Recycle Bin.")
+    refusal = store.recycle_refusal(path)
+    if refusal:
+        raise CliError(FAILED, "no_recycle_bin", refusal + " Nothing was deleted; remove it in Explorer if you mean to.")
     if not store.recycle(path):
         raise CliError(FAILED, "recycle_failed", f"Windows didn't move {path} to the Recycle Bin (in use?).")
     store.forget(path)
@@ -240,12 +248,18 @@ def settings_cmd(ns, out):
                      "Pipe it in:  Get-Content token.txt | capstan login\n"
                      "or set HF_TOKEN. In a terminal it asks without echoing. The token is never printed.")
 def login(ns, out):
-    token = None
-    if not sys.stdin.isatty():
-        token = sys.stdin.readline().strip()
+    stdin = sys.stdin
+    try:
+        tty = bool(stdin) and stdin.isatty()
+    except (AttributeError, ValueError, OSError):
+        tty = False
+    token = ""
+    if stdin is not None and not tty:
+        # A pipe that never closes (some agent harnesses) must not hang us: wait a little, then move on.
+        token = (with_timeout(stdin.readline, STDIN_WAIT, "") or "").strip()
     if not token:
         token = os.environ.get("HF_TOKEN", "").strip()
-    if not token and sys.stdin.isatty():
+    if not token and tty:
         token = getpass.getpass("Hugging Face token (hidden): ").strip()
     if not token:
         raise CliError(USAGE, "no_token", "No token: pipe it in (… | capstan login) or set HF_TOKEN.")

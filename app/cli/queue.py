@@ -40,9 +40,7 @@ def launch_window(minimized: bool, open_target: str | None = None, view: str | N
 
 def ensure_owner() -> str:
     """The queue's owner role, opening the window minimized when nobody owns it."""
-    role = owner_role()
-    if role == "unreachable":
-        raise CliError(FAILED, "owner_unreachable", "Capstan is running but didn't answer. Close it and try again.")
+    role = owner_role(strict=True)
     if role:
         return role
     launch_window(minimized=True)
@@ -116,22 +114,35 @@ def download(ns, out):
     payload = {"repo_id": r["repo_id"], "revision": r.get("revision"), "files": picked["files"],
                "local_dir": dest, "quant": picked["quant"]}
 
-    role = owner_role()
+    role = owner_role(strict=True)
     if ns.here and role is None:
         code = session.run_here(out, add=payload)
         if code is not None:
             return code
-        role = owner_role()                 # lost a race: someone else owns it now
+        role = owner_role(strict=True)      # lost a race: someone else owns it now
     if ns.here and role == "window":
         out.note("The Capstan window is open, so the download goes there.")
     role = role or ensure_owner()
-    if role == "unreachable":
-        role = ensure_owner()
     added = _ask("add", payload)["added"]
     info = {"added": [{"id": j["id"], "filename": j["filename"], "size": j["size"], "local_dir": j["local_dir"]}
                       for j in added], "owner": role, "fit": level}
     if not added:
-        out.data({**info, "note": "Already in the queue."}, lambda d: "Already in the queue.")
+        # Already queued (an earlier run, maybe paused or failed): pick that job up instead.
+        names = {f["path"] for f in picked["files"]}
+        existing = [j for j in _ask("queue")["jobs"]
+                    if j["repo_id"] == r["repo_id"] and j["filename"] in names and j["state"] != "done"]
+        stalled = [j["id"] for j in existing if j["state"] in ("paused", "error")]
+        if stalled:
+            _ask("resume", {"ids": stalled})
+        info.update(existing=[j["id"] for j in existing], resumed=stalled)
+        if ns.wait and existing:
+            if out.json:
+                out.event({"type": "added", **info})
+            else:
+                print(f"Already in the queue: {', '.join(info['existing'])}" + (" (resumed)" if stalled else ""))
+            return session.follow_ids(out, info["existing"])
+        out.data(info, lambda d: f"Already in the queue: {', '.join(d['existing'])}"
+                 + (" (resumed)." if d["resumed"] else ".") + "  Follow it: capstan queue")
         return
     if ns.wait:
         if out.json:
@@ -185,7 +196,7 @@ def _jobs_out(out, jobs, msg):
 @command("pause", "Pause downloads (ids from capstan queue, or all)", arg("ids", nargs="+", help="Job ids, or all"))
 def pause(ns, out):
     ids = _ids(ns.ids)
-    role = owner_role()
+    role = owner_role(strict=True)
     if role in ("window", "cli"):
         return _jobs_out(out, _ask("pause", {"ids": ids})["jobs"], "Paused.")
     q = _offline_queue()
@@ -200,12 +211,12 @@ def pause(ns, out):
 def resume(ns, out):
     ids = _ids(ns.ids)
     _check_known(ids, queue_jobs())
-    role = owner_role()
+    role = owner_role(strict=True)
     if ns.here and role is None:
         code = session.run_here(out, resume=ids)
         if code is not None:
             return code
-    role = ensure_owner() if role in (None, "unreachable") else role
+    role = role or ensure_owner()
     jobs = _ask("resume", {"ids": ids})["jobs"]
     if ns.wait:
         targets = [j["id"] for j in jobs if (ids == "all" or j["id"] in ids) and j["state"] != "done"]
@@ -219,7 +230,7 @@ def resume(ns, out):
 def cancel(ns, out):
     if not ns.yes:
         raise CliError(USAGE, "needs_yes", f"Add --yes to cancel {ns.id} and delete its partial file.")
-    role = owner_role()
+    role = owner_role(strict=True)
     if role in ("window", "cli"):
         return _jobs_out(out, _ask("cancel", {"id": ns.id})["jobs"], f"Cancelled {ns.id}.")
     q = _offline_queue()
@@ -230,7 +241,7 @@ def cancel(ns, out):
 
 @command("clear", "Remove finished downloads from the queue list (files stay)")
 def clear(ns, out):
-    role = owner_role()
+    role = owner_role(strict=True)
     if role in ("window", "cli"):
         return _jobs_out(out, _ask("clear")["jobs"], "Cleared finished downloads.")
     q = _offline_queue()
@@ -242,7 +253,7 @@ def clear(ns, out):
          arg("repo", nargs="?", help="owner/name or a huggingface.co link to open"),
          arg("--view", choices=["library", "queue", "settings"], help="Open on this view"))
 def open_cmd(ns, out):
-    role = owner_role()
+    role = owner_role(strict=True)
     if role == "window":
         _ask("show", {"open": ns.repo, "view": ns.view})
         return out.data({"opened": True, "already_open": True}, lambda d: "Capstan is open.")

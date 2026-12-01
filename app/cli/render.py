@@ -43,6 +43,7 @@ def is_tty() -> bool:
 class Out:
     def __init__(self, json_mode: bool):
         self.json = json_mode
+        self.streamed = False     # NDJSON lines went out: anything after them must be one line too
 
     def data(self, obj, human=None) -> None:
         """The command's result: JSON for agents, human(obj) text for people."""
@@ -57,7 +58,7 @@ class Out:
     def error(self, slug: str, message: str, extra: dict | None = None) -> None:
         if self.json:
             print(json.dumps({"error": {"code": slug, "message": message, **(extra or {})}},
-                             ensure_ascii=False, indent=2, default=str))
+                             ensure_ascii=False, indent=None if self.streamed else 2, default=str))
             sys.stdout.flush()
             return
         print(f"capstan: {message}", file=sys.stderr)
@@ -71,5 +72,6 @@ class Out:
 
     def event(self, obj: dict) -> None:
         """One NDJSON line (JSON mode only; human progress is drawn by the caller)."""
+        self.streamed = True
         print(json.dumps(obj, ensure_ascii=False, default=str))
         sys.stdout.flush()

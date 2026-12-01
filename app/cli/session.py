@@ -13,7 +13,7 @@ from core import service, store
 from core.downloads import Queue
 
 HANDOVER_WAIT = 20.0      # seconds a handed-over session waits for the window to take the pipe
-TERMINAL = ("done", "error", "paused")
+TERMINAL = ("done", "error", "paused", "cancelled")
 
 
 class Progress:
@@ -27,12 +27,21 @@ class Progress:
         self.drawn = False
 
     def update(self, jobs: list[dict]) -> bool:
-        """Feed a queue snapshot. True once every job of ours is done, failed or paused."""
+        """Feed a full queue snapshot. True once every job of ours is done, failed, paused or gone.
+        A job missing from the snapshot was cancelled (in the window, or by another terminal)."""
+        ids = list(self.ids.copy())       # pipe threads may add ids meanwhile (copy() is atomic)
+        present = set()
         for j in jobs:
-            if j["id"] in self.ids:
+            present.add(j["id"])
+            if j["id"] in ids:
                 self.jobs[j["id"]] = j
                 self._draw(j)
-        mine = [self.jobs.get(i) for i in self.ids]
+        for i in ids:
+            if i not in present and (self.jobs.get(i) or {}).get("state") != "cancelled":
+                gone = {"id": i, "filename": i, "done": 0, "size": 0, **(self.jobs.get(i) or {}), "state": "cancelled"}
+                self.jobs[i] = gone
+                self._draw(gone)
+        mine = [self.jobs.get(i) for i in ids]
         return bool(mine) and all(j and j["state"] in TERMINAL for j in mine)
 
     def _draw(self, j):
@@ -61,19 +70,22 @@ class Progress:
     def finish(self) -> int:
         if self.drawn:
             sys.stdout.write("\n")
-        states = {i: (self.jobs.get(i) or {}).get("state", "unknown") for i in self.ids}
+        ids = list(self.ids.copy())
+        states = {i: (self.jobs.get(i) or {}).get("state", "unknown") for i in ids}
         if self.out.json:
             self.out.event({"type": "result", "jobs": states})
         else:
-            for i in self.ids:
+            for i in ids:
                 j = self.jobs.get(i) or {"filename": i, "state": "unknown"}
                 if j["state"] == "done":
                     print(f"Downloaded {j.get('path') or j['filename']}")
                 elif j["state"] == "error":
                     print(f"Failed: {j['filename']}: {j.get('error')}")
+                elif j["state"] == "cancelled":
+                    print(f"Cancelled: {j['filename']} is no longer in the queue.")
                 else:
                     print(f"Paused, not finished: {j['filename']}. Resume with: capstan resume {i}")
-        if any(s == "error" for s in states.values()):
+        if any(s in ("error", "cancelled", "unknown") for s in states.values()):
             return FAILED
         if all(s == "done" for s in states.values()):
             return OK
@@ -95,6 +107,8 @@ def follow_ids(out, ids: list[str], settle: float = 0.0) -> int:
     so for this many seconds "paused" only counts once a job has been seen moving again.
     """
     prog = Progress(out, set(ids))
+    if not ids:
+        return prog.finish()
     until = time.monotonic() + settle
     moving: set[str] = set()
 
@@ -113,6 +127,9 @@ def follow_ids(out, ids: list[str], settle: float = 0.0) -> int:
                     r = service.request("queue") or {}
                     if finished(r.get("jobs", [])):
                         return prog.finish()
+                elif ev.get("type") == "handover" and set(ev.get("ids") or []) & prog.ids:
+                    until = time.monotonic() + HANDOVER_WAIT     # paused for a moment, not for good
+                    moving.difference_update(ev["ids"])
                 elif ev.get("type") == "queue" and finished(ev["jobs"]):
                     return prog.finish()
         except service.ServiceError as e:
@@ -179,6 +196,7 @@ def run_here(out, add: dict | None = None, resume=None) -> int | None:
         ids = [j["id"] for j in q.snapshot() if j["id"] in mine and j["state"] != "done"]
         handed[:] = ids
         handed_evt.set()                   # before pausing: our own "paused" isn't the end of the story
+        holder["owner"].broadcast({"type": "handover", "ids": ids})   # nor for other terminals following them
         q.pause_ids(ids)                   # persisted before we answer: the window loads this file next
         return {"ids": ids}
 
@@ -202,8 +220,17 @@ def run_here(out, add: dict | None = None, resume=None) -> int | None:
     try:
         if add:
             added = h_add(add)["added"]
+            existing = []
+            if not added:                  # already queued (paused or failed from an earlier run): take it up
+                names = {f["path"] for f in add["files"]}
+                existing = [j["id"] for j in q.snapshot() if j["repo_id"] == add["repo_id"]
+                            and j["filename"] in names and j["state"] != "done"]
+                q.resume_ids(existing)
+                mine.update(existing)
             if out.json:
-                out.event({"type": "added", "added": added, "owner": "cli"})
+                out.event({"type": "added", "added": added, "existing": existing, "owner": "cli"})
+            elif existing:
+                print(f"Already in the queue ({', '.join(existing)}): continuing it here. Ctrl+C pauses.")
             else:
                 print(f"Downloading here ({len(added)} file{'s' if len(added) != 1 else ''}). Ctrl+C pauses.")
         if resume:
@@ -211,14 +238,22 @@ def run_here(out, add: dict | None = None, resume=None) -> int | None:
             if r.get("error"):
                 raise CliError(3, "not_found", r["error"]["message"])
         ready.set()
-        while not handed_evt.is_set():
+        if not mine:                       # nothing of ours to run: say so and let go of the pipe
+            if out.json:
+                out.event({"type": "result", "jobs": {}})
+            else:
+                print("Nothing to resume: those downloads are finished.")
+            code = OK
+        while not events.empty():          # snapshots from before our own setup (e.g. still paused)
+            events.get_nowait()
+        while code is None and not handed_evt.is_set():
             try:
                 jobs = events.get(timeout=0.5)
             except _q.Empty:
                 jobs = q.snapshot()
             if handed_evt.is_set() or prog.update(jobs):
                 break
-        if not handed_evt.is_set():
+        if code is None and not handed_evt.is_set():
             code = prog.finish()
     except KeyboardInterrupt:
         ready.set()

@@ -40,7 +40,7 @@ class FakeService:
     def __init__(self, roles, added=None, events=None, queue=None):
         self.roles = list(roles)          # successive ping answers (last one repeats)
         self.sent = []
-        self.added = added or [job("j1", "queued", size=2 * GB)]
+        self.added = [job("j1", "queued", size=2 * GB)] if added is None else added
         self.events = events or []
         self.role = self.roles[0]
         self.queue = queue or []
@@ -57,6 +57,10 @@ class FakeService:
             return {"added": self.added}
         if cmd == "queue":
             return {"jobs": self.queue}
+        if cmd == "resume":              # like the real owner: paused/failed jobs go back in line
+            for j in self.queue:
+                if (args["ids"] == "all" or j["id"] in args["ids"]) and j["state"] in ("paused", "error"):
+                    j["state"] = "queued"
         return {"jobs": self.queue}
 
     def follow(self, timeout=5.0):

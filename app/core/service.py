@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import queue as _queue
 import threading
 from multiprocessing.connection import AuthenticationError, Client, Listener
 from typing import Callable, Iterator
@@ -65,6 +66,52 @@ def load_key() -> bytes:
     raise ServiceError("key_unreadable", f"Couldn't read {p}.")
 
 
+FOLLOW_BACKLOG = 256     # events a slow follower may fall behind by before it is dropped
+
+
+class _Follower:
+    """One terminal following the queue. Its own sender thread does the (blocking) pipe writes,
+    so a terminal that stops reading can never stall the owner: it just gets dropped."""
+
+    def __init__(self, conn):
+        self.conn = conn
+        self.q: _queue.Queue = _queue.Queue(maxsize=FOLLOW_BACKLOG)
+        self.alive = True
+        threading.Thread(target=self._run, daemon=True, name="capstan-follower").start()
+
+    def offer(self, event) -> bool:
+        if not self.alive:
+            return False
+        try:
+            self.q.put_nowait(event)
+            return True
+        except _queue.Full:
+            self.close()
+            return False
+
+    def close(self):
+        self.alive = False
+        try:
+            self.q.put_nowait(None)
+        except _queue.Full:
+            pass
+        try:
+            self.conn.close()
+        except OSError:
+            pass
+
+    def _run(self):
+        while self.alive:
+            ev = self.q.get()
+            if ev is None:
+                break
+            try:
+                self.conn.send(ev)
+            except (OSError, EOFError, ValueError):
+                self.alive = False
+                break
+
+
 class Owner:
     """Hosts the pipe. handlers: {cmd: fn(args) -> dict}. Built in: ping, follow."""
 
@@ -72,9 +119,8 @@ class Owner:
         self.role = role
         self.handlers = dict(handlers)
         self._listener: Listener | None = None
-        self._followers: list = []
+        self._followers: list[_Follower] = []
         self._lock = threading.Lock()
-        self._send_lock = threading.Lock()   # queue threads broadcast concurrently; one writer per pipe
         self._stopping = False
         self._name = None
         self._key = None
@@ -96,11 +142,8 @@ class Owner:
         self._stopping = True
         with self._lock:
             followers, self._followers = self._followers, []
-        for c in followers:
-            try:
-                c.close()
-            except OSError:
-                pass
+        for f in followers:
+            f.close()
         try:   # accept() blocks in a wait that close() can't interrupt: wake it with a connection
             Client(self._name, family=_FAMILY, authkey=self._key).close()
         except Exception:
@@ -112,18 +155,13 @@ class Owner:
         self._listener = None
 
     def broadcast(self, event: dict) -> None:
+        """Never blocks: each follower has its own sender; one too far behind is dropped."""
         with self._lock:
             followers = list(self._followers)
-        dead = []
-        with self._send_lock:
-            for c in followers:
-                try:
-                    c.send(event)
-                except (OSError, EOFError, ValueError):
-                    dead.append(c)
+        dead = [f for f in followers if not f.offer(event)]
         if dead:
             with self._lock:
-                self._followers = [c for c in self._followers if c not in dead]
+                self._followers = [f for f in self._followers if f not in dead]
 
     # ── internals ─────────────────────────────────────────────────────
     def _accept_loop(self):
@@ -167,10 +205,11 @@ class Owner:
         try:
             req = conn.recv()
             if isinstance(req, dict) and req.get("cmd") == "follow" and req.get("protocol") == PROTOCOL:
-                with self._lock:          # registered before the ack: nothing sent after it is missed
-                    self._followers.append(conn)
-                    conn.send({"type": "following", "role": self.role})
-                return            # stays open; broadcast() writes to it
+                f = _Follower(conn)
+                with self._lock:          # registered with the ack queued first: nothing after it is missed
+                    f.offer({"type": "following", "role": self.role})
+                    self._followers.append(f)
+                return            # stays open; its sender thread writes to it
             conn.send(self._reply(req))
             conn.close()
         except (OSError, EOFError, ValueError):

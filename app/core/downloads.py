@@ -208,6 +208,7 @@ class Queue:
                 ev = json.loads(line)
             except ValueError:
                 continue
+            finished = None
             with self.lock:
                 j = self._get(job_id)
                 if not j or self.procs.get(job_id) is not p:
@@ -231,7 +232,9 @@ class Queue:
                     store.add_history({"path": ev["path"], "repo_id": j["repo_id"], "quant": j["quant"],
                                        "filename": j["filename"], "size": j["size"]})
                     self._persist()
-                    self.on_event({"type": "downloaded", "job": dict(j)})
+                    finished = dict(j)
+            if finished:     # outside the lock: listeners (the UI, terminals) must never hold up the queue
+                self.on_event({"type": "downloaded", "job": finished})
             now = time.monotonic()
             if t != "progress" or now - last_push > 0.4:
                 last_push = now
