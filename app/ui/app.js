@@ -704,6 +704,8 @@
         state.jobs = ev.jobs;
         renderQueue();
         refreshRowStates();
+      } else if (ev.type === 'open') {        // capstan open <repo> while the window was already up
+        openFromOutside(ev.target, ev.view);
       } else if (ev.type === 'downloaded') {
         state.libPaths.add(norm(ev.job.path));
         toast(`Downloaded ${ev.job.filename.split('/').pop()}`, 'ok', 'ph-check-circle');
@@ -802,11 +804,15 @@
     setTimeout(pollMachine, 2000);
     show('search');
     $('[data-q]').focus();
-    if (init.open) {                         // launched with --open <repo or link>
-      const l = await call('parse_link', init.open).catch(() => null);
+    openFromOutside(init.open, init.view);   // launched with --open <repo or link> / --view <name>
+  }
+
+  async function openFromOutside(target, view) {
+    if (target) {
+      const l = await call('parse_link', target).catch(() => null);
       if (l?.repo_id) openRepo(l.repo_id, l.revision || null, l.file || null);
     }
-    if (['library', 'queue', 'settings'].includes(init.view)) show(init.view);   // --view <name>
+    if (['library', 'queue', 'settings'].includes(view)) show(view);
   }
 
   if (window.pywebview?.api) boot();

@@ -35,12 +35,15 @@ class Api:
         self._window = None
         self._open = open_target
         self._view = view
+        self._owner = None          # core.service.Owner while this window owns the queue pipe
         self._queue = Queue(self._emit)
 
     def attach(self, window):
         self._window = window
 
     def _emit(self, event: dict):
+        if self._owner and event.get("type") in ("queue", "downloaded"):
+            self._owner.broadcast(event)      # terminals following the queue (capstan --wait)
         w = self._window
         if not w:
             return
@@ -48,6 +51,60 @@ class Api:
             w.evaluate_js(f"window.DP && window.DP.onEvent({json.dumps(event)})")
         except Exception:
             pass
+
+    # ── queue owner (the CLI talks to these over core.service) ────────
+    def _owner_handlers(self) -> dict:
+        q = self._queue
+
+        def missing(ids):
+            if ids == "all":
+                return None
+            bad = [i for i in ids if not q.has(i)]
+            return {"error": {"code": "not_found", "message": f"No job {', '.join(bad)} in the queue."}} if bad else None
+
+        def add(a):
+            os.makedirs(a["local_dir"], exist_ok=True)
+            return {"added": q.add(a["repo_id"], a.get("revision"), a["files"], a["local_dir"], a.get("quant"))}
+
+        def pause(a):
+            ids = a.get("ids") or []
+            return missing(ids) or (q.pause_ids(ids) or {"jobs": q.snapshot()})
+
+        def resume(a):
+            ids = a.get("ids") or []
+            return missing(ids) or (q.resume_ids(ids) or {"jobs": q.snapshot()})
+
+        def cancel(a):
+            if not q.has(a.get("id", "")):
+                return {"error": {"code": "not_found", "message": f"No job {a.get('id')} in the queue."}}
+            q.cancel(a["id"])
+            return {"jobs": q.snapshot()}
+
+        def clear(a):
+            q.clear_finished()
+            return {"jobs": q.snapshot()}
+
+        def show(a):
+            w = self._window
+            if w:
+                try:
+                    w.restore()
+                    w.show()
+                except Exception:
+                    pass
+                _bring_to_front(w)
+            if a.get("open") or a.get("view"):
+                self._emit({"type": "open", "target": a.get("open"), "view": a.get("view")})
+            return {"shown": bool(w)}
+
+        def quit_(a):
+            q.pause_all()
+            if self._window:
+                threading.Thread(target=self._window.destroy, daemon=True).start()
+            return {"closing": True}
+
+        return {"queue": lambda a: {"jobs": q.snapshot()}, "add": add, "pause": pause, "resume": resume,
+                "cancel": cancel, "clear": clear, "show": show, "quit": quit_}
 
     # ── app ───────────────────────────────────────────────────────────
     def _fetch_fonts(self):
@@ -333,6 +390,19 @@ class Api:
                 time.sleep(0.008)
         finally:
             self._resizing = False
+
+
+def _bring_to_front(window) -> None:
+    """Raise the window above the terminal that asked for it (Windows may only flash the taskbar)."""
+    if sys.platform != "win32":
+        return
+    try:
+        hwnd = int(window.native.Handle.ToInt64())
+    except Exception:
+        hwnd = ctypes.windll.user32.FindWindowW(None, "Capstan")
+    if hwnd:
+        ctypes.windll.user32.ShowWindow(ctypes.c_void_p(hwnd), 9)          # SW_RESTORE
+        ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
 
 
 def _recycle(path: str) -> bool:

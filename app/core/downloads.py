@@ -106,9 +106,35 @@ class Queue:
         self._push()
 
     def pause_all(self) -> None:
-        for j in list(self.jobs):
-            if j["state"] in ("running", "verifying", "queued"):
-                self.pause(j["id"])
+        self.pause_ids("all")
+
+    def pause_ids(self, ids) -> None:
+        """Pause several jobs at once ("all" = every unfinished one) without starting the next in line."""
+        with self.lock:
+            for j in self.jobs:
+                if ids != "all" and j["id"] not in ids:
+                    continue
+                if j["state"] in ("running", "verifying"):
+                    self._kill(j["id"])
+                if j["state"] in ("running", "verifying", "queued"):
+                    j["state"], j["speed"] = "paused", 0
+            self._persist()
+        self._pump()
+        self._push()
+
+    def resume_ids(self, ids) -> None:
+        """Resume paused or failed jobs ("all" = every one of them)."""
+        with self.lock:
+            for j in self.jobs:
+                if (ids == "all" or j["id"] in ids) and j["state"] in ("paused", "error"):
+                    j["state"], j["error"] = "queued", None
+            self._persist()
+        self._pump()
+        self._push()
+
+    def has(self, job_id: str) -> bool:
+        with self.lock:
+            return self._get(job_id) is not None
 
     def shutdown(self) -> None:
         with self.lock:

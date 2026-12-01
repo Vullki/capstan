@@ -18,7 +18,7 @@ if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[1] == "--worker":
 import webview  # noqa: E402
 
 from api import Api  # noqa: E402
-from core import store  # noqa: E402
+from core import service, store  # noqa: E402
 from version import is_packaged as _is_packaged  # noqa: E402
 
 TITLE = "Capstan"
@@ -59,14 +59,54 @@ def _set_window_icon(window):
         pass
 
 
+def claim(open_target: str | None, view: str | None) -> dict:
+    """Who owns the download queue when this window starts.
+
+    {"action": "forwarded"}: a Capstan window is already open; it was asked to show itself
+    (and open the repo/view), so this process should exit.
+    {"action": "own", "handed": [ids]}: this window becomes the owner; a terminal session that
+    owned it handed over these paused jobs, to resume once the window is up.
+    """
+    try:
+        r = service.request("ping")
+        if r and r.get("role") == "window":
+            service.request("show", {"open": open_target, "view": view})
+            return {"action": "forwarded"}
+        if r and r.get("role") == "cli":
+            h = service.request("handover", timeout=30) or {}
+            return {"action": "own", "handed": list(h.get("ids") or [])}
+    except service.ServiceError:
+        pass   # an owner we can't talk to: open anyway rather than leave the user with nothing
+    return {"action": "own", "handed": []}
+
+
+def _bind(owner, tries: int = 50) -> bool:
+    """Take the pipe; a terminal that just handed over may need a moment to let go of it."""
+    import time
+    for _ in range(tries):
+        if owner.start():
+            return True
+        time.sleep(0.1)
+    return False
+
+
 def main():
     debug = "--debug" in sys.argv
 
     def arg(name):
         return sys.argv[sys.argv.index(name) + 1] if name in sys.argv[:-1] else None
 
+    open_target, view = arg("--open"), arg("--view")
+    c = claim(open_target, view)
+    if c["action"] == "forwarded":
+        return
     _set_app_id()
-    api = Api(open_target=arg("--open"), view=arg("--view"))
+    api = Api(open_target=open_target, view=view)
+    owner = service.Owner("window", api._owner_handlers())
+    if _bind(owner):
+        api._owner = owner
+    elif claim(open_target, view)["action"] == "forwarded":   # lost a race to another window
+        return
     window = webview.create_window(
         TITLE,
         url=os.path.join(HERE, "ui", "index.html"),
@@ -75,10 +115,22 @@ def main():
         frameless=True, easy_drag=False,
         background_color="#000000",
         text_select=True,
+        minimized="--minimized" in sys.argv,
     )
     api.attach(window)
-    window.events.closing += lambda: api._queue.shutdown()
-    window.events.shown += lambda: _set_window_icon(window)
+
+    def closing():
+        api._queue.shutdown()
+        owner.stop()
+        api._owner = None
+
+    def shown():
+        _set_window_icon(window)
+        if c["handed"]:
+            api._queue.resume_ids(c["handed"])   # the terminal's downloads carry on here
+
+    window.events.closing += closing
+    window.events.shown += shown
     # private_mode: no persistent WebView cache, so an update is never hidden behind stale CSS/JS
     webview.start(debug=debug, http_server=True, private_mode=True,
                   storage_path=os.path.join(store.DATA_DIR, "webview"))
