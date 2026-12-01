@@ -226,7 +226,7 @@ class Api:
         path = os.path.abspath(path)
         if not os.path.isfile(path):
             return {"error": "File not found."}
-        ok = _recycle(path)
+        ok = store.recycle(path)
         if ok:
             store.forget(path)
         return {"ok": ok}
@@ -403,17 +403,3 @@ def _bring_to_front(window) -> None:
     if hwnd:
         ctypes.windll.user32.ShowWindow(ctypes.c_void_p(hwnd), 9)          # SW_RESTORE
         ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
-
-
-def _recycle(path: str) -> bool:
-    if sys.platform != "win32":
-        return False
-
-    class SHFILEOPSTRUCTW(ctypes.Structure):
-        _fields_ = [("hwnd", ctypes.c_void_p), ("wFunc", ctypes.c_uint), ("pFrom", ctypes.c_wchar_p),
-                    ("pTo", ctypes.c_wchar_p), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", ctypes.c_int),
-                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", ctypes.c_wchar_p)]
-
-    FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT = 3, 0x40, 0x10, 0x4
-    op = SHFILEOPSTRUCTW(None, FO_DELETE, path + "\0", None, FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT, 0, None, None)
-    return ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) == 0

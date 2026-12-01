@@ -4,9 +4,11 @@ Everything lives as JSON in %APPDATA%\\Capstan\\ (override with CAPSTAN_DATA).
 """
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import shutil
+import sys
 import threading
 import time
 
@@ -150,3 +152,19 @@ def scan_library() -> list[dict]:
                 })
     out.sort(key=lambda x: x["date"], reverse=True)
     return out
+
+
+# ── Recycle Bin ─────────────────────────────────────────────────────────
+def recycle(path: str) -> bool:
+    """Move a file to the Recycle Bin (recoverable), never a permanent delete."""
+    if sys.platform != "win32":
+        return False
+
+    class SHFILEOPSTRUCTW(ctypes.Structure):
+        _fields_ = [("hwnd", ctypes.c_void_p), ("wFunc", ctypes.c_uint), ("pFrom", ctypes.c_wchar_p),
+                    ("pTo", ctypes.c_wchar_p), ("fFlags", ctypes.c_ushort), ("fAnyOperationsAborted", ctypes.c_int),
+                    ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", ctypes.c_wchar_p)]
+
+    FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT = 3, 0x40, 0x10, 0x4
+    op = SHFILEOPSTRUCTW(None, FO_DELETE, path + "\0", None, FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT, 0, None, None)
+    return ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) == 0
