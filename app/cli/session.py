@@ -28,7 +28,8 @@ class Progress:
 
     def update(self, jobs: list[dict]) -> bool:
         """Feed a full queue snapshot. True once every job of ours is done, failed, paused or gone.
-        A job missing from the snapshot was cancelled (in the window, or by another terminal)."""
+        A job missing from the snapshot was cancelled (in the window, or by another terminal),
+        unless we already saw it finish: then it was only cleared from the list."""
         ids = list(self.ids.copy())       # pipe threads may add ids meanwhile (copy() is atomic)
         present = set()
         for j in jobs:
@@ -37,7 +38,7 @@ class Progress:
                 self.jobs[j["id"]] = j
                 self._draw(j)
         for i in ids:
-            if i not in present and (self.jobs.get(i) or {}).get("state") != "cancelled":
+            if i not in present and (self.jobs.get(i) or {}).get("state") not in ("cancelled", "done"):
                 gone = {"id": i, "filename": i, "done": 0, "size": 0, **(self.jobs.get(i) or {}), "state": "cancelled"}
                 self.jobs[i] = gone
                 self._draw(gone)
@@ -220,16 +221,17 @@ def run_here(out, add: dict | None = None, resume=None) -> int | None:
     try:
         if add:
             added = h_add(add)["added"]
-            existing = []
-            if not added:                  # already queued (paused or failed from an earlier run): take it up
-                names = {f["path"] for f in add["files"]}
-                existing = [j["id"] for j in q.snapshot() if j["repo_id"] == add["repo_id"]
-                            and j["filename"] in names and j["state"] != "done"]
+            new = {j["id"] for j in added}
+            # Parts already queued (paused or failed from an earlier run): take them up too.
+            names = {f["path"] for f in add["files"]}
+            existing = [j["id"] for j in q.snapshot() if j["repo_id"] == add["repo_id"]
+                        and j["filename"] in names and j["state"] != "done" and j["id"] not in new]
+            if existing:
                 q.resume_ids(existing)
                 mine.update(existing)
             if out.json:
                 out.event({"type": "added", "added": added, "existing": existing, "owner": "cli"})
-            elif existing:
+            elif existing and not added:
                 print(f"Already in the queue ({', '.join(existing)}): continuing it here. Ctrl+C pauses.")
             else:
                 print(f"Downloading here ({len(added)} file{'s' if len(added) != 1 else ''}). Ctrl+C pauses.")

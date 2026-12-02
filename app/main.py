@@ -114,8 +114,15 @@ def main():
     _set_app_id()
     api = Api(open_target=open_target, view=view)
     owner = service.Owner("window", api._owner_handlers())
-    if not own_queue(api, owner, c) and claim(open_target, view)["action"] == "forwarded":
-        return                                                   # lost a race to another window
+    if not own_queue(api, owner, c):
+        c = claim(open_target, view)             # lost a race: who has the pipe now?
+        if c["action"] == "forwarded":
+            return                               # another window
+        # A terminal session took it and has just handed its jobs over: start again from the
+        # file it saved (nothing ran yet, so the first queue is simply dropped).
+        api = Api(open_target=open_target, view=view)
+        owner = service.Owner("window", api._owner_handlers())
+        own_queue(api, owner, c)
     window = webview.create_window(
         TITLE,
         url=os.path.join(HERE, "ui", "index.html"),

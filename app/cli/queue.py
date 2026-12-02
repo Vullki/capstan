@@ -106,10 +106,26 @@ def download(ns, out):
     dest = _dest(ns, r["repo_id"])
     free = machine.free_at(dest)
     drive = os.path.splitdrive(dest)[0].upper()
-    pending = sum(max(j["size"] - j["done"], 0) for j in queue_jobs()
-                  if j["state"] != "done" and os.path.splitdrive(j["local_dir"])[0].upper() == drive)
-    if free is not None and free - pending < picked["size"] and not ns.yes:
-        raise CliError(WONT_FIT, "low_disk", f"Not enough space on {drive}: {gb(picked['size'])} needed, "
+    names = {f["path"] for f in picked["files"]}
+
+    def ours(j):            # a job for one of the files we're about to download (picked up, not added again)
+        return j["repo_id"] == r["repo_id"] and j["filename"] in names and j["state"] != "done"
+
+    jobs = queue_jobs()
+    queued = {j["filename"]: j for j in jobs if ours(j)}
+    need = 0
+    for f in picked["files"]:
+        j = queued.get(f["path"])
+        if j:
+            need += max(j["size"] - j["done"], 0)
+        else:
+            part = os.path.join(dest, *f["path"].split("/")) + ".part"
+            have = os.path.getsize(part) if os.path.isfile(part) else 0
+            need += max(f["size"] - have, 0)
+    pending = sum(max(j["size"] - j["done"], 0) for j in jobs
+                  if j["state"] != "done" and not ours(j) and os.path.splitdrive(j["local_dir"])[0].upper() == drive)
+    if free is not None and free - pending < need and not ns.yes:
+        raise CliError(WONT_FIT, "low_disk", f"Not enough space on {drive}: {gb(need)} needed, "
                        f"{gb(max(free - pending, 0))} free after the queue. Use --to another drive, or --yes.")
     payload = {"repo_id": r["repo_id"], "revision": r.get("revision"), "files": picked["files"],
                "local_dir": dest, "quant": picked["quant"]}
@@ -126,32 +142,32 @@ def download(ns, out):
     added = _ask("add", payload)["added"]
     info = {"added": [{"id": j["id"], "filename": j["filename"], "size": j["size"], "local_dir": j["local_dir"]}
                       for j in added], "owner": role, "fit": level}
-    if not added:
-        # Already queued (an earlier run, maybe paused or failed): pick that job up instead.
-        names = {f["path"] for f in picked["files"]}
-        existing = [j for j in _ask("queue")["jobs"]
-                    if j["repo_id"] == r["repo_id"] and j["filename"] in names and j["state"] != "done"]
+    new = {j["id"] for j in added}
+    existing = []
+    if len(added) < len(picked["files"]):
+        # Some files were queued already (an earlier run, maybe paused or failed): pick those jobs up too.
+        existing = [j for j in _ask("queue")["jobs"] if ours(j) and j["id"] not in new]
         stalled = [j["id"] for j in existing if j["state"] in ("paused", "error")]
         if stalled:
             _ask("resume", {"ids": stalled})
         info.update(existing=[j["id"] for j in existing], resumed=stalled)
-        if ns.wait and existing:
-            if out.json:
-                out.event({"type": "added", **info})
-            else:
-                print(f"Already in the queue: {', '.join(info['existing'])}" + (" (resumed)" if stalled else ""))
-            return session.follow_ids(out, info["existing"])
-        out.data(info, lambda d: f"Already in the queue: {', '.join(d['existing'])}"
-                 + (" (resumed)." if d["resumed"] else ".") + "  Follow it: capstan queue")
-        return
-    if ns.wait:
+    follow = [a["id"] for a in info["added"]] + info.get("existing", [])
+    if ns.wait and follow:
         if out.json:
             out.event({"type": "added", **info})
+        elif added:
+            print(f"Queued in the Capstan {role}: " + ", ".join(a["id"] for a in info["added"])
+                  + (f" (and continuing {', '.join(info['existing'])})" if existing else ""))
         else:
-            print(f"Queued in the Capstan {role}: " + ", ".join(a["id"] for a in info["added"]))
-        return session.follow_ids(out, [a["id"] for a in info["added"]])
+            print(f"Already in the queue: {', '.join(info['existing'])}" + (" (resumed)" if info["resumed"] else ""))
+        return session.follow_ids(out, follow)
+    if not added:
+        out.data(info, lambda d: f"Already in the queue: {', '.join(d.get('existing') or [])}"
+                 + (" (resumed)." if d.get("resumed") else ".") + "  Follow it: capstan queue")
+        return
     out.data(info, lambda d: "\n".join([f"Queued in the Capstan {'window' if role == 'window' else 'terminal session'}:"]
                                        + [f"  {a['id']}  {a['filename']}  {gb(a['size'])}  -> {a['local_dir']}" for a in d["added"]]
+                                       + ([f"  Continuing: {', '.join(d['existing'])}"] if d.get("existing") else [])
                                        + ["Follow it: capstan queue   (or capstan download ... --wait)"]))
 
 

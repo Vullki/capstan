@@ -4,7 +4,7 @@ All notable changes to Capstan (called DΛЯK Pull before 1.2.0). The format fol
 
 ## [Unreleased]
 
-**1.6.0, not released yet** (version bumped on branch `feat/cli`): the `capstan` command line. Design: `docs/superpowers/specs/2026-12-01-capstan-cli-design.md`; plan: `docs/superpowers/plans/2026-12-01-capstan-cli.md`.
+**1.6.0, not released yet**: the `capstan` command line. Design: `docs/superpowers/specs/2026-12-01-capstan-cli-design.md`; plan: `docs/superpowers/plans/2026-12-01-capstan-cli.md`.
 
 ### Added
 - **The `capstan` command**, for terminals, scripts and AI agents. It runs the same engine as the window: `status`, `machine`, `queue`, `library`, `settings` (get / set, validated), `version`, `doctor`, `search` (`--fits` adds the best quant for this PC), `check` (every quant's fit, or one with `--quant`), `download`, `pause` / `resume` / `cancel` / `clear`, `rm` (to the Recycle Bin), `login` / `logout` / `whoami`, `open`, `upgrade`, `help`, `commands`.
@@ -25,15 +25,15 @@ All notable changes to Capstan (called DΛЯK Pull before 1.2.0). The format fol
 - **README banner** (`docs/images/capstan-rig.jpg`): Capstan on a desktop rig with an RTX 3060. The same image now opens the Product Hunt gallery, followed by a VULLKI desk scene and the two real screenshots, and it is the link-preview image of the story page.
 - **Screenshots retaken from 1.5.1** (`docs/screenshot-search.png` 1920×1080, `docs/screenshot-repo.png` 1440×1000), so they show the new title bar. Same views and same model as before. They replaced the screenshots on the [Microsoft Store listing](https://apps.microsoft.com/detail/9PDMZQ06VL6B), the [Product Hunt](https://www.producthunt.com/posts/capstan) gallery and the images on the [story page](https://vullki.com/tools/capstan/).
 
-### Added
+### Store tooling
 - **Store updates without the Partner Center website** (`packaging/README.md`): the verified Microsoft Store Developer CLI recipe (upload the `.msix`, edit release notes, submit, poll) and its pitfalls (a draft started on the website blocks the API; pass the `.msix` file, not a folder; send JSON as a file).
-- **`packaging/store/store_screenshots.py`**: replaces the Store listing screenshots through the Store submission API, since the CLI has no command for an MSIX app's images. It reuses the CLI's saved sign-in, never prints the secret, has a read-only `--check`, and refuses to run while another submission is pending. Run on 2026-11-27 right after 1.5.1 went live: Store submission 3 (screenshots only) committed at 07:30 AST, passed certification and published the same morning: the live listing now has only the two 1.5.1 screenshots, captions included (checked with `--check` at 10:10 AST).
+- **`packaging/store/store_screenshots.py`**: replaces the Store listing screenshots through the Store submission API, since the CLI has no command for an MSIX app's images. It reuses the CLI's saved sign-in, never prints the secret, has a read-only `--check`, and refuses to run while another submission is pending. Run on 2026-11-27 right after 1.5.1 went live: Store submission 3 (screenshots only) passed certification and was published the same morning: the live listing now has only the two 1.5.1 screenshots, captions included (checked with `--check`).
 
 ## [1.5.1] — 2026-11-26 · VULLKI branding
 
 ### Released
 - **GitHub:** [v1.5.1](https://github.com/Vullki/capstan/releases/tag/v1.5.1), marked Latest, on 2026-11-26 with `Capstan-1.5.1-Setup.exe` (20,953,846 bytes, SHA-256 `1fdde7d14c6b53eaf309174d8f336d54916476cab92c1ff99153ec94b359fc30`, checked again after upload).
-- **Microsoft Store:** submission 2 (`Capstan-1.5.1.msix`, 24,744,484 bytes) sent on 2026-11-26 at 21:48 AST through the Microsoft Store Developer CLI, with "What's new" notes, set to publish as soon as it passes. Pre-processing passed; **published on 2026-11-27** (Partner Center: "Your product is now updated"). The one pre-processing note is the expected `runFullTrust` capability warning, the same as 1.5.0. 1.5.0 itself passed certification on 2026-11-26 and is live on the Store (IARC 3+).
+- **Microsoft Store:** submission 2 (`Capstan-1.5.1.msix`, 24,744,484 bytes) sent on 2026-11-26 through the Microsoft Store Developer CLI, with "What's new" notes, set to publish as soon as it passes. Pre-processing passed; **published on 2026-11-27** (Partner Center: "Your product is now updated"). The one pre-processing note is the expected `runFullTrust` capability warning, the same as 1.5.0. 1.5.0 itself passed certification on 2026-11-26 and is live on the Store (IARC 3+).
 - **Product Hunt:** the 2026-12-01 launch now links the Store listing and `releases/latest`, and its first comment points to the Store.
 
 ### Changed
@@ -55,7 +55,7 @@ All notable changes to Capstan (called DΛЯK Pull before 1.2.0). The format fol
 ### Released
 - **GitHub:** [v1.5.0](https://github.com/Vullki/capstan/releases/tag/v1.5.0) on 2026-11-25 with `Capstan-1.5.0-Setup.exe` (20,955,485 bytes, SHA-256 `e1a54855ae8f3702260c39dc7b58c3f89db4868c3e542e6f23a2623cff4def4a`, checked again after upload).
 - **Microsoft Store:** submission 1 sent on 2026-11-25 as **Capstan by VULLKI** (package `Vullki.CapstanbyVULLKI` 1.5.0.0, x64), free in all 240 markets, category Developer tools, set to publish as soon as it passes certification. Status at submission: *In certification*. What each Partner Center page needed is in `packaging/store/listing.md`.
-- **Product Hunt:** launch [Capstan](https://www.producthunt.com/posts/capstan) submitted on 2026-11-26, scheduled for 2026-12-01 at 00:00 Pacific (11:00 Bahrain). Free, open source, solo maker; links to the repo, the [story page](https://vullki.com/tools/capstan/) and this release. The Store link will be added once certification passes.
+- **Product Hunt:** launch [Capstan](https://www.producthunt.com/posts/capstan) submitted on 2026-11-26, scheduled for 2026-12-01 at 00:00 Pacific. Free, open source, solo maker; links to the repo, the [story page](https://vullki.com/tools/capstan/) and this release. The Store link will be added once certification passes.
 - **Windows App Certification Kit** on the MSIX before submitting: overall result WARNING (passes), 22 of 24 tests. The two flags are explained in `packaging/README.md`.
 
 ### Changed

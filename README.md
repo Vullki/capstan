@@ -150,7 +150,7 @@ capstan doctor                            # is everything OK here, and where eve
 
 **Safe by default.** Nothing ever asks a question. Anything that removes or overrides needs `--yes`: `rm` moves a model to the Recycle Bin, `cancel` deletes a partial file, and `download` refuses a quant that won't run or a drive that's too full. `login` reads the token from stdin or `HF_TOKEN`, never from the command line, and never prints it.
 
-**Exit codes:** `0` ok · `1` failed · `2` bad usage · `3` not found · `4` won't fit or not enough disk · `5` Hugging Face refused (gated, bad token, offline) · `6` paused, not finished.
+**Exit codes:** `0` ok · `1` failed · `2` bad usage · `3` not found · `4` won't fit or not enough disk · `5` Hugging Face refused (gated, bad token, offline) · `6` paused, not finished · `130` stopped with Ctrl+C.
 
 ### For AI agents
 

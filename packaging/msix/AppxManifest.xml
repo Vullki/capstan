@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Capstan MSIX manifest. build.ps1 fills the {{…}} values from msix/identity.json
-     (the identity Partner Center gives the app) and app/api.py VERSION. -->
+     (the identity Partner Center gives the app) and app/version.py VERSION. -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
