@@ -6,6 +6,11 @@ All notable changes to Capstan (called DΛЯK Pull before 1.2.0). The format fol
 
 Design: `docs/superpowers/specs/2026-12-01-capstan-cli-design.md`; plan: `docs/superpowers/plans/2026-12-01-capstan-cli.md`.
 
+### Released
+- **GitHub:** [v1.6.0](https://github.com/Vullki/capstan/releases/tag/v1.6.0), marked Latest, on 2026-12-03 with `Capstan-1.6.0-Setup.exe` (27,501,858 bytes, SHA-256 `10d979a743bda2efa6bd14eb86d4bd4e1c136d6bafa1777d6ccf419b07bdde04`, checked again after upload).
+- **Microsoft Store:** submission 4 (`Capstan-1.6.0.msix`, 32,750,202 bytes) sent on 2026-12-03 through the Microsoft Store Developer CLI, with "What's new" notes, set to publish as soon as it passes certification.
+- **Before the release:** a full review caught and fixed four download-queue bugs before they shipped (a cleared download reported as cancelled, a paused download counted twice in the disk check, a partly queued split model, a rare start-up race), and the repository history was cleaned of a personal name in old files, screenshots and one commit message. Code and files at every release are otherwise unchanged; tags `v1.5.0` and `v1.5.1` point to the cleaned commits, and the retired 1.5.0 installer was removed from its release.
+
 ### Added
 - **The `capstan` command**, for terminals, scripts and AI agents. It runs the same engine as the window: `status`, `machine`, `queue`, `library`, `settings` (get / set, validated), `version`, `doctor`, `search` (`--fits` adds the best quant for this PC), `check` (every quant's fit, or one with `--quant`), `download`, `pause` / `resume` / `cancel` / `clear`, `rm` (to the Recycle Bin), `login` / `logout` / `whoami`, `open`, `upgrade`, `help`, `commands`.
 - **Made for agents:** `--json` on every command (NDJSON for progress), fixed exit codes (0 ok, 1 failed, 2 usage, 3 not found, 4 won't fit / no disk, 5 Hugging Face refused, 6 paused), never a prompt, `--yes` for anything that removes or overrides, and `capstan commands --json` describes the whole tool.
