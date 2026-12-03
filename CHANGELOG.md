@@ -2,9 +2,9 @@
 
 All notable changes to Capstan (called DΛЯK Pull before 1.2.0). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.6.0] — 2026-12-03 · the `capstan` command line
 
-**1.6.0, not released yet**: the `capstan` command line. Design: `docs/superpowers/specs/2026-12-01-capstan-cli-design.md`; plan: `docs/superpowers/plans/2026-12-01-capstan-cli.md`.
+Design: `docs/superpowers/specs/2026-12-01-capstan-cli-design.md`; plan: `docs/superpowers/plans/2026-12-01-capstan-cli.md`.
 
 ### Added
 - **The `capstan` command**, for terminals, scripts and AI agents. It runs the same engine as the window: `status`, `machine`, `queue`, `library`, `settings` (get / set, validated), `version`, `doctor`, `search` (`--fits` adds the best quant for this PC), `check` (every quant's fit, or one with `--quant`), `download`, `pause` / `resume` / `cancel` / `clear`, `rm` (to the Recycle Bin), `login` / `logout` / `whoami`, `open`, `upgrade`, `help`, `commands`.
