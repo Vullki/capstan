@@ -101,16 +101,19 @@ class CliPackagingTest(unittest.TestCase):
             self.assertIn(mod, spec)            # imported by name at run time: PyInstaller can't see them
 
     def test_manifest_has_alias(self):
+        # The Store rejects a second <Application> with AppListEntry="none" (a "headless app" needs a
+        # waiver), so the alias sits on the main app and points at capstan-cli.exe by itself.
         import xml.etree.ElementTree as ET
         root = ET.fromstring(_read("packaging", "msix", "AppxManifest.xml"))
-        apps = {a.get("Id"): a for a in root.iter() if a.tag.endswith("}Application")}
-        cli = apps["CapstanCli"]
-        self.assertEqual(cli.get("Executable"), "capstan-cli.exe")
-        ve = next(e for e in cli.iter() if e.tag.endswith("}VisualElements"))
-        self.assertEqual(ve.get("AppListEntry"), "none")
-        alias = next(e for e in cli.iter() if e.tag.endswith("}ExecutionAlias"))
+        apps = [a for a in root.iter() if a.tag.endswith("}Application")]
+        self.assertEqual([a.get("Id") for a in apps], ["Capstan"])
+        app = apps[0]
+        self.assertEqual(app.get("Executable"), "Capstan.exe")
+        self.assertFalse([e for e in root.iter() if e.get("AppListEntry") == "none"])
+        ext = next(e for e in app.iter() if e.get("Category") == "windows.appExecutionAlias")
+        self.assertEqual(ext.get("Executable"), "capstan-cli.exe")
+        alias = next(e for e in ext.iter() if e.tag.endswith("}ExecutionAlias"))
         self.assertEqual(alias.get("Alias"), "capstan.exe")
-        self.assertEqual(apps["Capstan"].get("Executable"), "Capstan.exe")
 
     def test_iss_adds_bin_to_user_path(self):
         iss = _read("packaging", "installer", "capstan.iss")
