@@ -39,6 +39,15 @@ class DecisionHeadTest(unittest.TestCase):
         self.assertTrue(check.is_chat(["decision"]))
         self.assertTrue(check.is_chat(["decision", "vision"]))
 
+    def test_note_copy(self):
+        self.assertEqual(check.decision_note(["decision"], {"decision_head": "clef"}), "Declares a decision head (clef)")
+        self.assertEqual(check.decision_note(["decision"], {"decision_head": "yes"}), "Declares a decision head")
+        self.assertEqual(check.decision_note(["decision", "vision"], {"decision_head": ""}),
+                         "No decision head in this file: check the model card for how to run it")
+        self.assertIsNone(check.decision_note(["text"], {"decision_head": "clef"}))
+        self.assertIsNone(check.decision_note(["decision"], None))        # header not read
+        self.assertIsNone(check.decision_note(["decision"], {"layers": 4}))  # unknown, never "none"
+
     def test_shape_cached_before_decision_heads_is_read_again(self):
         old = {"layers": 28, "architecture": "qwen3"}   # cached by Capstan 1.6.0: no decision_head key
         with mock.patch.object(check.store, "cached_shape", return_value=old), \

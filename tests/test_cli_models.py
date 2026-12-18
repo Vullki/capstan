@@ -73,6 +73,25 @@ class CheckTest(CliTestBase):
         for word in ("Q4_K_M", "Fits", "Partial", "Won't run"):
             self.assertIn(word, out)
 
+    def test_check_text_shows_decision_head(self):
+        for head, words in (("clef", "Declares a decision head (clef)"),
+                            ("", "No decision head in this file: check the model card for how to run it")):
+            with self.subTest(head=head):
+                d = checked([("Q4_K_M", 2 * GB, "fits")])
+                d["repo"]["types"] = ["decision"]
+                d["shape"] = {"layers": 28, "architecture": "qwen3", "decision_head": head}
+                with mock.patch.object(check, "check_repo", return_value=d):
+                    code, out, _ = self.run_cli("check", "o/m-GGUF")
+                self.assertEqual(code, 0)
+                self.assertIn(words, out)
+
+    def test_check_text_no_decision_line_for_chat_models(self):
+        d = checked([("Q4_K_M", 2 * GB, "fits")])
+        d["shape"] = {"layers": 28, "architecture": "qwen3", "decision_head": ""}
+        with mock.patch.object(check, "check_repo", return_value=d):
+            _, out, _ = self.run_cli("check", "o/m-GGUF")
+        self.assertNotIn("decision head", out)
+
     def test_check_quant_wont_run_is_4(self):
         with mock.patch.object(check, "check_repo", return_value=checked([("F32", 16 * GB, "none")])):
             self.assertEqual(self.run_json("check", "o/m-GGUF", "--quant", "F32")[0], 4)

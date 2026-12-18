@@ -168,7 +168,7 @@ class Api:
     @_safe
     def shape(self, repo_id, header_file, revision=None):
         c = store.cached_shape(f"{repo_id}@{revision or 'main'}:{header_file}")
-        cached = bool(c and c.get("layers"))
+        cached = bool(c and c.get("layers") and "decision_head" in c)
         return {"shape": check.shape_for(repo_id, header_file, revision), "cached": cached}
 
     @_safe

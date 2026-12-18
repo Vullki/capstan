@@ -121,6 +121,9 @@ def check_cmd(ns, out):
                 rows.append([q["label"], gb(q["size"]), "Add-on", "vision projector, loaded with the model"])
             else:
                 rows.append([q["quant"] or q["label"], gb(q["size"]), LEVEL[q["fit"]["level"]], _detail(q["fit"])])
+        note = check.decision_note(repo.get("types"), d.get("shape"))
+        if note:
+            head += f"\nDecision model · {note}"
         if not rows:
             return head + "\nNo GGUF files in this repo."
         return head + "\n\n" + render.table(rows, ["QUANT", "SIZE", "FIT", "DETAIL"])

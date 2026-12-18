@@ -49,15 +49,22 @@
     image_gen: { label: 'Image gen', icon: 'ph-image', tip: 'Generates or edits images' },
     video_gen: { label: 'Video gen', icon: 'ph-film-strip', tip: 'Generates video' },
     embeddings: { label: 'Embeddings', icon: 'ph-graph', tip: 'Turns text into vectors for search and RAG' },
+    decision: { label: 'Decision', icon: 'ph-signpost', tip: 'Returns a probability for each option you give it, instead of chatting' },
     unlabeled: { label: 'Unlabeled', icon: 'ph-question', dim: true, tip: 'Hugging Face has no type for this repo, and nothing in it says what it does' },
   };
-  const TYPE_NOUN = { text: 'text', vision: 'vision', audio: 'audio', image: 'image', video: 'video', embeddings: 'embedding' };
+  const TYPE_NOUN = { text: 'text', vision: 'vision', audio: 'audio', image: 'image', video: 'video', embeddings: 'embedding', decision: 'decision' };
   const typeChips = (types) => (types || []).map((t) => {
     const m = TYPE_META[t]; if (!m) return '';
     return `<span class="chip chip--type${m.dim ? ' chip--dim' : ''}" title="${esc(m.tip)}"><i class="ph-duotone ${m.icon}"></i>${esc(m.label)}</span>`;
   }).join('');
-  // Context and KV cache only mean something for models that hold a conversation.
-  const isChatModel = (types) => !types || types.includes('unlabeled') || types.some((t) => ['text', 'vision', 'vision_no_proj', 'omni', 'stt'].includes(t));
+  // Context and KV cache only mean something for models that read a prompt (chat, and decision models).
+  const isChatModel = (types) => !types || types.includes('unlabeled') || types.some((t) => ['text', 'vision', 'vision_no_proj', 'omni', 'stt', 'decision'].includes(t));
+  // Same wording as check.decision_note (Python): only what the GGUF header says, never a guess.
+  const decisionNote = (types, s) => {
+    if (!(types || []).includes('decision') || !s || !('decision_head' in s)) return '';
+    if (!s.decision_head) return 'No decision head in this file: check the model card for how to run it';
+    return `Declares a decision head${s.decision_head === 'yes' ? '' : ` (${s.decision_head})`}`;
+  };
 
   async function call(name, ...args) {
     const r = await window.pywebview.api[name](...args);
@@ -463,7 +470,7 @@
         ? `Not a chat model, so there is no context cache: the estimate is the file plus runtime overhead, judged against ${state.settings.judge === 'free' ? 'what is free right now' : 'total VRAM and RAM'}. Diffusion and audio runtimes may also load extra encoders.`
         : state.shapeState === 'loading' ? 'Reading the GGUF header from Hugging Face…'
         : state.shapeState === 'failed' ? 'Could not read the GGUF header: showing a rough estimate from file size.'
-        : s ? `${s.architecture} · ${s.layers} layers${s.layer_kind.includes('linear') ? ` (${s.layer_kind.filter((k) => k === 'full').length} full-attention)` : s.layer_kind.includes('swa') ? ` (sliding window ${s.sliding_window})` : ''} · estimate, judged against ${state.settings.judge === 'free' ? 'what is free right now' : 'total VRAM and RAM'}`
+        : s ? `${s.architecture} · ${s.layers} layers${s.layer_kind.includes('linear') ? ` (${s.layer_kind.filter((k) => k === 'full').length} full-attention)` : s.layer_kind.includes('swa') ? ` (sliding window ${s.sliding_window})` : ''} · estimate, judged against ${state.settings.judge === 'free' ? 'what is free right now' : 'total VRAM and RAM'}${decisionNote(state.repo.types, s) ? ` · ${decisionNote(state.repo.types, s)}` : ''}`
         : '';
     }
     for (const g of modelRows()) {

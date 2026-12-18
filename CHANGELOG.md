@@ -2,6 +2,18 @@
 
 All notable changes to Capstan (called DΛЯK Pull before 1.2.0). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased] · decision models
+
+Design: `docs/superpowers/specs/2026-12-18-decision-model-type-design.md`; plan: `docs/superpowers/plans/2026-12-18-decision-model-type.md`.
+
+### Added
+- **Decision models get their own type.** They return a probability for each option you give them instead of chatting (Clef, Bosun, Torchcast Decision, LiquidAI d1…). A **Decision** badge on search rows and repo pages, a **Decision** chip in the type filter, and `capstan search --type decision`. Hugging Face has no pipeline tag for them, so Capstan reads the community `decision-model` tag, or a decision word in the repo name plus a decision tag (`typed-decisions`, `jevbench`…). On a repo page, a GGUF port that lost the tag is checked against its base models (up to two steps back).
+- **Does this file declare a decision head?** After the fit check reads a decision model's GGUF header, the note under the fit light says what the file holds: "Declares a decision head (clef)", or "No decision head in this file: check the model card for how to run it". `capstan check` prints the same line. Some decision GGUFs are only the weights and need the publisher's own runtime.
+
+### Changed
+- Decision models no longer show as **Text** (or Speech-to-text / Omni); they keep **Vision** when they take images. Their fit keeps the context slider and KV cache, since they read a prompt.
+- Model shapes cached by 1.6 and earlier are read again once, to learn about decision heads.
+
 ## [1.6.0] — 2026-12-03 · the `capstan` command line
 
 Design: `docs/superpowers/specs/2026-12-01-capstan-cli-design.md`; plan: `docs/superpowers/plans/2026-12-01-capstan-cli.md`.

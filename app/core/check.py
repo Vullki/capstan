@@ -14,6 +14,17 @@ def is_chat(types: list[str] | None) -> bool:
     return not types or "unlabeled" in types or any(t in CHAT_TYPES for t in types)
 
 
+def decision_note(types: list[str] | None, shape: dict | None) -> str | None:
+    """For a decision model whose header was read: what the file says about a decision head.
+    Same wording as the window's fit note. None when it isn't a decision model or we don't know."""
+    if "decision" not in (types or []) or not shape or "decision_head" not in shape:
+        return None
+    head = shape["decision_head"]
+    if not head:
+        return "No decision head in this file: check the model card for how to run it"
+    return "Declares a decision head" + ("" if head == "yes" else f" ({head})")
+
+
 def folder_name(repo_id: str) -> str:
     """Default download folder for a repo: its name without a trailing -GGUF."""
     name = repo_id.split("/", 1)[-1]
