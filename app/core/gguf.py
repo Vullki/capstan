@@ -7,6 +7,7 @@ MB, mostly the tokenizer arrays. We fetch ranges on demand until the parser is d
 """
 from __future__ import annotations
 
+import re
 import struct
 from functools import lru_cache
 
@@ -205,6 +206,8 @@ def decision_head(meta: dict) -> str:
         return ""
     t = meta.get(f"{arch}.decision.type")
     if isinstance(t, str) and t:
-        return t
+        # Remote, untrusted text: keep a plain name only (it is printed in terminals).
+        clean = re.sub(r"[^A-Za-z0-9._\-]", "", t)[:64]
+        return clean or "yes"
     prefix = f"{arch}.decision."
     return "yes" if any(k.startswith(prefix) for k in meta) else ""

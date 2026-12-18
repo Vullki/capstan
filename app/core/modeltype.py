@@ -48,7 +48,8 @@ DECISION_HINTS = frozenset({
     "calibrated-probabilities", "calibrated-decisions", "decision-engine", "decision-api",
     "jevbench", "decision", "system-one", "systemone",
 })
-_DECISION_NAME = re.compile(r"decision|decide", re.IGNORECASE)
+# "Decision", "Decide", "Decider" in a name; not "Undecided" or "Indecision".
+_DECISION_NAME = re.compile(r"(?<!un)(?<!in)deci(?:sion|de)", re.IGNORECASE)
 # What a decision model keeps besides its Decision badge: image input still needs the mmproj.
 _DECISION_KEEPS = {"vision", "vision_no_proj"}
 
@@ -151,7 +152,8 @@ def classify(pipeline_tag: str | None, tags: list[str] | None, files: list[str] 
     for generic, specific in _GENERIC.items():
         if found & specific:
             found.discard(generic)   # "Audio" adds nothing next to Speech-to-text / TTS / Music
-    decision = is_decision(tags, name)
+    # An official generator label (text-to-image, text-to-video...) outranks a community tag.
+    decision = is_decision(tags, name) and official not in _GENERATORS
     if decision:
         # Text, Speech-to-text, Omni... describe what a model produces; this one produces probabilities.
         found = (found & _DECISION_KEEPS) | {"decision"}

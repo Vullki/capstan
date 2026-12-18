@@ -11,7 +11,7 @@ wrong: Bosun's own card says "a decision model with a custom readout, not a chat
 
 ## Goals
 - A **Decision** badge on search rows, link cards and the repo page.
-- A **Decision** chip in the type filter, and `capstan models --type decision`.
+- A **Decision** chip in the type filter, and `capstan search --type decision`.
 - Fit checks keep working (they already do: see facts).
 
 ## Non-goals / anti-goals

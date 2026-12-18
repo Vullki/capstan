@@ -168,6 +168,25 @@ class DecisionTest(unittest.TestCase):
         r = classify(None, ["gguf", "conversational"], ["m.gguf"], "someone/decision-tree-helper-GGUF")
         self.assertEqual(r["types"], ["text"])
 
+    def test_undecided_and_indecision_are_not_decision_names(self):
+        for name in ("x/Undecided-Chat-7B-GGUF", "x/Indecision-13B-GGUF"):
+            with self.subTest(name):
+                r = classify(None, ["gguf", "decision", "conversational"], ["a.gguf"], name)
+                self.assertNotIn("decision", r["types"])
+        for name in ("n/Nexus-SmallDecision-26B-GGUF", "t/ThoxDecide-0.6B", "u/voidx-decider-12b-GGUF"):
+            with self.subTest(name):
+                r = classify(None, ["gguf", "system-one"], ["a.gguf"], name)
+                self.assertIn("decision", r["types"])
+
+    def test_official_generator_label_beats_the_tag(self):
+        r = classify("text-to-image", ["decision-model"], ["a.gguf"])
+        self.assertEqual(r["types"], ["image_gen"])
+
+    def test_tag_only_generator_signal_yields_to_decision(self):
+        # A Clef-Omni style port: decision-model plus a stray text-to-audio tag, no pipeline.
+        r = classify(None, ["gguf", "decision-model", "text-to-audio", "multimodal"], ["clef-omni-Q4_K_M.gguf"])
+        self.assertEqual(r["types"], ["decision"])
+
     def test_owner_name_does_not_count(self):
         r = classify(None, ["gguf", "typed-decisions", "conversational"], ["m.gguf"], "decision-labs/chatty-7B-GGUF")
         self.assertNotIn("decision", r["types"])

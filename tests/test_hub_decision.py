@@ -104,6 +104,24 @@ class RepoKindTest(unittest.TestCase):
         self.assertEqual(kind["types"], ["text"])
         self.assertLessEqual(len(fake.info_calls), 2)
 
+    def test_hop_keeps_labels_borrowed_from_the_base_and_reuses_it(self):
+        fake = FakeApi(infos={
+            "a/mid": info("a/mid", ["systemone"], base="Cloudflare/clef-flash", pipeline="image-text-to-text"),
+            "Cloudflare/clef-flash": info("Cloudflare/clef-flash", ["decision-model"]),
+        })
+        own = info("x/thing-GGUF", ["gguf", "systemone"], base="a/mid")
+        with mock.patch.object(hub, "api", fake):
+            kind = hub.repo_kind(own, ["thing-Q4_K_M.gguf"])
+        self.assertEqual(kind["types"], ["decision", "vision_no_proj"])
+        self.assertEqual(fake.info_calls, ["a/mid", "Cloudflare/clef-flash"])
+
+    def test_borrowed_base_tags_do_not_meet_the_repos_own_name(self):
+        fake = FakeApi(infos={"b/Arete": info("b/Arete", ["decision", "conversational"])})
+        own = info("x/Decision-Helper-7B-GGUF", ["gguf"], base="b/Arete")
+        with mock.patch.object(hub, "api", fake):
+            kind = hub.repo_kind(own, ["d.gguf"])
+        self.assertNotIn("decision", kind["types"])
+
     def test_base_lookup_failure_keeps_own_kind(self):
         fake = FakeApi(infos={"gone/base": RuntimeError("offline")})
         own = info("x/thing-GGUF", ["gguf", "systemone", "conversational"], base="gone/base")

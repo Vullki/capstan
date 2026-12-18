@@ -35,6 +35,28 @@ class DecisionHeadTest(unittest.TestCase):
         meta = dict(QWEN3, **{"clef.decision.type": "clef"})
         self.assertEqual(gguf.model_shape(meta)["decision_head"], "")
 
+    def test_head_type_is_cleaned(self):
+        meta = dict(CLEF, **{"clef.decision.type": "\x1b[31mclef\x1b[0m" + "x" * 200})
+        head = gguf.model_shape(meta)["decision_head"]
+        self.assertNotIn("\x1b", head)
+        self.assertLessEqual(len(head), 64)
+        self.assertTrue(head.startswith("31mclef"))
+        self.assertEqual(gguf.model_shape(dict(CLEF, **{"clef.decision.type": "\x1b\x07"}))["decision_head"], "yes")
+
+    def test_old_cached_shape_used_when_reread_fails(self):
+        old = {"layers": 28, "architecture": "qwen3"}
+        with mock.patch.object(check.store, "cached_shape", return_value=old), \
+             mock.patch.object(check.gguf, "read_metadata", side_effect=OSError("offline")):
+            s = check.shape_for("o/m-GGUF", "m.gguf")
+        self.assertEqual(s, old)
+        self.assertIsNone(check.decision_note(["decision"], s))   # unknown, not "no head"
+
+    def test_nothing_cached_and_offline_still_raises(self):
+        with mock.patch.object(check.store, "cached_shape", return_value=None), \
+             mock.patch.object(check.gguf, "read_metadata", side_effect=OSError("offline")):
+            with self.assertRaises(OSError):
+                check.shape_for("o/m-GGUF", "m.gguf")
+
     def test_decision_models_have_a_context_cache(self):
         self.assertTrue(check.is_chat(["decision"]))
         self.assertTrue(check.is_chat(["decision", "vision"]))

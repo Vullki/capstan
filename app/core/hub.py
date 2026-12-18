@@ -173,18 +173,22 @@ def _base_models(info) -> list[str]:
 DECISION_HOPS = 2
 
 
-def _decision_base(info) -> bool:
+def _decision_base(info, first_base=None) -> bool:
     """Does a base model up to DECISION_HOPS back carry the decision-model tag?
-    (GGUF ports of retuned decision models often lose the tag on the way.)"""
+    (GGUF ports of retuned decision models often lose the tag on the way.)
+    first_base: the first base model's info, when the caller already fetched it."""
     cur = info
-    for _ in range(DECISION_HOPS):
+    for hop in range(DECISION_HOPS):
         bases = _base_models(cur)
         if not bases:
             return False
-        try:
-            cur = api.model_info(bases[0], expand=["tags", "cardData"])
-        except Exception:
-            return False   # base model gone, gated or offline: no evidence
+        if hop == 0 and first_base is not None:
+            cur = first_base
+        else:
+            try:
+                cur = api.model_info(bases[0], expand=["tags", "cardData"])
+            except Exception:
+                return False   # base model gone, gated or offline: no evidence
         if modeltype.DECISION_TAG in {(t or "").lower() for t in getattr(cur, "tags", None) or []}:
             return True
     return False
@@ -193,19 +197,24 @@ def _decision_base(info) -> bool:
 def repo_kind(info, files: list[str]) -> dict:
     """Classify a repo; if it carries no type at all, borrow its base model's labels.
     A repo with decision-flavoured tags that isn't Decision yet asks its base models."""
-    name = getattr(info, "id", None)
+    # The evidence the kind came from: the repo's own, or its base model's when it has none.
     pipeline, tags = getattr(info, "pipeline_tag", None), list(getattr(info, "tags", None) or [])
+    name = getattr(info, "id", None)
     kind = modeltype.classify(pipeline, tags, files, name)
+    own_tags, first_base = tags, None
     if kind["types"] == ["unlabeled"]:
         bases = _base_models(info)
         if bases:
             try:
-                b = api.model_info(bases[0], expand=["pipeline_tag", "tags"])
-                kind = modeltype.classify(b.pipeline_tag, b.tags, files, name)
+                first_base = api.model_info(bases[0], expand=["pipeline_tag", "tags", "cardData"])
+                # The base's tags go with the base's own name, never with this repo's.
+                pipeline, tags = first_base.pipeline_tag, list(first_base.tags or [])
+                name = getattr(first_base, "id", None) or bases[0]
+                kind = modeltype.classify(pipeline, tags, files, name)
             except Exception:
                 pass   # base model gone, gated or offline: stay Unlabeled
-    hinted = {t.lower() for t in tags if t} & modeltype.DECISION_HINTS
-    if "decision" not in kind["types"] and hinted and _decision_base(info):
+    hinted = {t.lower() for t in own_tags + tags if t} & modeltype.DECISION_HINTS
+    if "decision" not in kind["types"] and hinted and _decision_base(info, first_base):
         kind = modeltype.classify(pipeline, tags + [modeltype.DECISION_TAG], files, name)
     return kind
 

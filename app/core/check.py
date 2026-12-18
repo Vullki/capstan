@@ -35,10 +35,17 @@ def folder_name(repo_id: str) -> str:
 def shape_for(repo_id: str, header_file: str, revision: str | None = None) -> dict | None:
     """The model's shape from its GGUF header (cached). None when the header isn't a model's."""
     key = f"{repo_id}@{revision or 'main'}:{header_file}"
-    s = store.cached_shape(key)
-    if s and s.get("layers") and "decision_head" in s:   # shapes cached by 1.6 and earlier lack it: read again
-        return s
-    s = gguf.model_shape(gguf.read_metadata(repo_id, header_file, revision))
+    old = store.cached_shape(key)
+    if old and old.get("layers") and "decision_head" in old:
+        return old
+    try:
+        s = gguf.model_shape(gguf.read_metadata(repo_id, header_file, revision))
+    except Exception:
+        # Shapes cached by 1.6 and earlier lack decision_head and are read again; offline, the old
+        # one is still right for the fit (and a missing decision_head reads as "unknown").
+        if old and old.get("layers"):
+            return old
+        raise
     if not s.get("layers"):
         # No layers means this isn't a model header (calibration data, a tokenizer...).
         # An empty shape would zero the KV cache and make every quant look like it fits.
