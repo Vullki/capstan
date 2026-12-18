@@ -5,7 +5,8 @@ import re
 
 from core import fit, gguf, hub, machine, store
 
-CHAT_TYPES = {"text", "vision", "vision_no_proj", "omni", "stt"}
+# Types that read a prompt into a KV cache (decision models too: one pass over the prompt).
+CHAT_TYPES = {"text", "vision", "vision_no_proj", "omni", "stt", "decision"}
 
 
 def is_chat(types: list[str] | None) -> bool:
@@ -24,7 +25,7 @@ def shape_for(repo_id: str, header_file: str, revision: str | None = None) -> di
     """The model's shape from its GGUF header (cached). None when the header isn't a model's."""
     key = f"{repo_id}@{revision or 'main'}:{header_file}"
     s = store.cached_shape(key)
-    if s and s.get("layers"):
+    if s and s.get("layers") and "decision_head" in s:   # shapes cached by 1.6 and earlier lack it: read again
         return s
     s = gguf.model_shape(gguf.read_metadata(repo_id, header_file, revision))
     if not s.get("layers"):

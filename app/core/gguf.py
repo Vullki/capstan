@@ -192,4 +192,19 @@ def model_shape(meta: dict) -> dict:
         "embedding": embd,
         "expert_count": int(g("expert_count", 0) or 0),
         "file_type": meta.get("general.file_type"),
+        "decision_head": decision_head(meta),
     }
+
+
+def decision_head(meta: dict) -> str:
+    """What the file says about a decision head: its type (e.g. "clef", "lfm2-d1"), "yes" when
+    <arch>.decision.* keys exist without a type, "" when the file declares none.
+    Only states what the header holds; which runtimes read that head is another question."""
+    arch = meta.get("general.architecture", "")
+    if not arch:
+        return ""
+    t = meta.get(f"{arch}.decision.type")
+    if isinstance(t, str) and t:
+        return t
+    prefix = f"{arch}.decision."
+    return "yes" if any(k.startswith(prefix) for k in meta) else ""
