@@ -46,7 +46,7 @@ MAX_FILTERED = 60
 def _row(m) -> dict:
     author, _, name = m.id.partition("/")
     files = [s.rfilename for s in m.siblings] if m.siblings is not None else None
-    kind = modeltype.classify(m.pipeline_tag, m.tags, files)
+    kind = modeltype.classify(m.pipeline_tag, m.tags, files, m.id)
     return {
         "id": m.id, "author": author, "name": name,
         "downloads": m.downloads or 0, "likes": m.likes or 0,
@@ -59,12 +59,15 @@ def _row(m) -> dict:
     }
 
 
-def _query(query: str, sort: str, gguf_only: bool, limit: int, pipeline_tag: str | None = None) -> list[dict]:
+def _query(query: str, sort: str, gguf_only: bool, limit: int, pipeline_tag: str | None = None,
+           tag: str | None = None) -> list[dict]:
     kwargs = dict(search=query or None, sort=SORTS.get(sort, "downloads"), limit=limit,
                   expand=["downloads", "likes", "lastModified", "trendingScore", "gated",
                           "pipeline_tag", "tags", "siblings"])
     if gguf_only:
-        kwargs["filter"] = "gguf"
+        kwargs["filter"] = ["gguf", tag] if tag else "gguf"
+    elif tag:
+        kwargs["filter"] = tag
     if pipeline_tag:
         kwargs["pipeline_tag"] = pipeline_tag
     return [_row(m) for m in api.list_models(**kwargs)]
@@ -85,12 +88,15 @@ def merge_results(lists: list[list[dict]], sort: str) -> list[dict]:
 
 def search(query: str, sort: str = "downloads", gguf_only: bool = True,
            type_filter: str = "all", limit: int = 40) -> list[dict]:
-    pipelines = modeltype.BUCKET_PIPELINES.get(type_filter)
-    if not pipelines:
+    pipelines = modeltype.BUCKET_PIPELINES.get(type_filter) or []
+    tags = modeltype.BUCKET_TAGS.get(type_filter) or []
+    if not (pipelines or tags):
         return _query(query, sort, gguf_only, limit)
-    # Hub-side: repos labeled with this type. Local: a wider pool, classified by our rules,
-    # so repos Hugging Face left unlabeled still show up.
-    jobs = [dict(limit=POOL)] + [dict(limit=limit, pipeline_tag=p) for p in pipelines]
+    # Hub-side: repos labeled with this type (by pipeline tag, or by a community tag for types
+    # the Hub has no pipeline for). Local: a wider pool, classified by our rules, so repos
+    # Hugging Face left unlabeled still show up.
+    jobs = ([dict(limit=POOL)] + [dict(limit=limit, pipeline_tag=p) for p in pipelines]
+            + [dict(limit=limit, tag=t) for t in tags])
     lists, errors = [], []
     with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
         for fut in [ex.submit(_query, query, sort, gguf_only, **j) for j in jobs]:
@@ -164,18 +170,43 @@ def _base_models(info) -> list[str]:
     return [b for b in (base or []) if isinstance(b, str)]
 
 
-def repo_kind(info, files: list[str]) -> dict:
-    """Classify a repo; if it carries no type at all, borrow its base model's labels."""
-    kind = modeltype.classify(getattr(info, "pipeline_tag", None), getattr(info, "tags", None), files)
-    if kind["types"] != ["unlabeled"]:
-        return kind
-    bases = _base_models(info)
-    if bases:
+DECISION_HOPS = 2
+
+
+def _decision_base(info) -> bool:
+    """Does a base model up to DECISION_HOPS back carry the decision-model tag?
+    (GGUF ports of retuned decision models often lose the tag on the way.)"""
+    cur = info
+    for _ in range(DECISION_HOPS):
+        bases = _base_models(cur)
+        if not bases:
+            return False
         try:
-            b = api.model_info(bases[0], expand=["pipeline_tag", "tags"])
-            kind = modeltype.classify(b.pipeline_tag, b.tags, files)
+            cur = api.model_info(bases[0], expand=["tags", "cardData"])
         except Exception:
-            pass   # base model gone, gated or offline: stay Unlabeled
+            return False   # base model gone, gated or offline: no evidence
+        if modeltype.DECISION_TAG in {(t or "").lower() for t in getattr(cur, "tags", None) or []}:
+            return True
+    return False
+
+
+def repo_kind(info, files: list[str]) -> dict:
+    """Classify a repo; if it carries no type at all, borrow its base model's labels.
+    A repo with decision-flavoured tags that isn't Decision yet asks its base models."""
+    name = getattr(info, "id", None)
+    pipeline, tags = getattr(info, "pipeline_tag", None), list(getattr(info, "tags", None) or [])
+    kind = modeltype.classify(pipeline, tags, files, name)
+    if kind["types"] == ["unlabeled"]:
+        bases = _base_models(info)
+        if bases:
+            try:
+                b = api.model_info(bases[0], expand=["pipeline_tag", "tags"])
+                kind = modeltype.classify(b.pipeline_tag, b.tags, files, name)
+            except Exception:
+                pass   # base model gone, gated or offline: stay Unlabeled
+    hinted = {t.lower() for t in tags if t} & modeltype.DECISION_HINTS
+    if "decision" not in kind["types"] and hinted and _decision_base(info):
+        kind = modeltype.classify(pipeline, tags + [modeltype.DECISION_TAG], files, name)
     return kind
 
 
