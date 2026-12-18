@@ -3,8 +3,14 @@
 Evidence, strongest first: the official pipeline_tag, then the repo's tags,
 then its files (an mmproj file is a vision projector for llama.cpp).
 Nothing matched -> "unlabeled". We never guess.
+
+Decision models (a probability per allowed option, no chat) have no Hub pipeline tag.
+They carry the community tag "decision-model", or a decision word in the repo name plus a
+decision-flavoured tag. Neither tag family alone is enough: chat models carry them too.
 """
 from __future__ import annotations
+
+import re
 
 # Hub pipeline tags and free-form tags -> type id. Tags often repeat pipeline names,
 # so one table serves both.
@@ -35,8 +41,19 @@ _TAG_TYPE = {
     "embedding": "embeddings", "embeddings": "embeddings",
 }
 
+# Decision models: the strong tag, and the weaker tags that only count with a decision name.
+DECISION_TAG = "decision-model"
+DECISION_HINTS = frozenset({
+    "typed-decisions", "typed-decision", "decision-index", "structured-decisions",
+    "calibrated-probabilities", "calibrated-decisions", "decision-engine", "decision-api",
+    "jevbench", "decision", "system-one", "systemone",
+})
+_DECISION_NAME = re.compile(r"decision|decide", re.IGNORECASE)
+# What a decision model keeps besides its Decision badge: image input still needs the mmproj.
+_DECISION_KEEPS = {"vision", "vision_no_proj"}
+
 # Display order of badges.
-_ORDER = ["text", "vision", "vision_no_proj", "omni", "stt", "tts", "music", "audio_gen", "audio",
+_ORDER = ["decision", "text", "vision", "vision_no_proj", "omni", "stt", "tts", "music", "audio_gen", "audio",
           "image_gen", "video_gen", "embeddings"]
 
 _BUCKETS = {
@@ -46,6 +63,7 @@ _BUCKETS = {
     "image": {"image_gen"},
     "video": {"video_gen"},
     "embeddings": {"embeddings"},
+    "decision": {"decision"},
 }
 BUCKETS = list(_BUCKETS)
 
@@ -57,6 +75,10 @@ BUCKET_PIPELINES = {
     "image": ["text-to-image", "image-to-image"],
     "video": ["text-to-video", "image-to-video", "image-text-to-video"],
     "embeddings": ["feature-extraction", "sentence-similarity"],
+}
+# Hub tags queried directly when a filter is on (for types with no pipeline tag of their own).
+BUCKET_TAGS = {
+    "decision": [DECISION_TAG],
 }
 
 _AUDIO = {"stt", "tts", "music", "audio_gen", "audio"}
@@ -76,8 +98,19 @@ _FAMILY = {
 _GENERIC = {"audio": _AUDIO - {"audio"}, "audio_gen": {"music", "tts"}}
 
 
-def classify(pipeline_tag: str | None, tags: list[str] | None, files: list[str] | None) -> dict:
-    """files=None means "not known" (no mmproj judgement); [] means the repo is empty."""
+def is_decision(tags: list[str] | None, name: str | None = None) -> bool:
+    """The decision-model tag, or a decision word in the repo's own name plus a decision-flavoured tag."""
+    low = {(t or "").lower() for t in tags or []}
+    if DECISION_TAG in low:
+        return True
+    own_name = (name or "").rsplit("/", 1)[-1]
+    return bool(low & DECISION_HINTS) and bool(_DECISION_NAME.search(own_name))
+
+
+def classify(pipeline_tag: str | None, tags: list[str] | None, files: list[str] | None,
+             name: str | None = None) -> dict:
+    """files=None means "not known" (no mmproj judgement); [] means the repo is empty.
+    name is the repo id ("owner/name"); only the part after the slash counts as evidence."""
     official = _TAG_TYPE.get((pipeline_tag or "").lower())
     found: set[str] = {official} if official else set()
     weak_vision = False
@@ -118,6 +151,10 @@ def classify(pipeline_tag: str | None, tags: list[str] | None, files: list[str] 
     for generic, specific in _GENERIC.items():
         if found & specific:
             found.discard(generic)   # "Audio" adds nothing next to Speech-to-text / TTS / Music
+    decision = is_decision(tags, name)
+    if decision:
+        # Text, Speech-to-text, Omni... describe what a model produces; this one produces probabilities.
+        found = (found & _DECISION_KEEPS) | {"decision"}
     types = [t for t in _ORDER if t in found] or ["unlabeled"]
-    buckets = [b for b, members in _BUCKETS.items() if found & members]
+    buckets = [b for b, members in _BUCKETS.items() if found & members and not (decision and b == "text")]
     return {"types": types, "buckets": buckets, "vision_projector": vision_projector}
