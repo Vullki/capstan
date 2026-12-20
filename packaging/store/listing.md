@@ -45,7 +45,7 @@ An NVIDIA GPU is needed for the VRAM readings and fit lights. Without one, searc
 
 ## What's new in this version
 
-1.6.0: the capstan command. Type capstan in any terminal to search Hugging Face, check which quants fit your PC, download, and see the queue and your library. Every command can answer in JSON for scripts and AI agents. Downloads started from the terminal appear in Capstan's queue.
+1.7.0: decision models. Capstan now recognises decision models (Clef, Bosun, Torchcast Decision and others), which return a probability for each option you give them instead of chatting. They get a Decision badge and a Decision filter, and after the fit check Capstan says whether the GGUF file declares a decision head. The capstan command has the same: capstan search --type decision.
 
 ## Product features (one per line)
 

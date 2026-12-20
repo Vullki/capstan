@@ -2,7 +2,7 @@
 
 All notable changes to Capstan (called DΛЯK Pull before 1.2.0). The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] · decision models
+## [1.7.0] — 2026-12-20 · decision models
 
 Design: `docs/superpowers/specs/2026-12-18-decision-model-type-design.md`; plan: `docs/superpowers/plans/2026-12-18-decision-model-type.md`.
 
