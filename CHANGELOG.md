@@ -6,6 +6,11 @@ All notable changes to Capstan (called DΛЯK Pull before 1.2.0). The format fol
 
 Design: `docs/superpowers/specs/2026-12-18-decision-model-type-design.md`; plan: `docs/superpowers/plans/2026-12-18-decision-model-type.md`.
 
+### Released
+- **GitHub:** [v1.7.0](https://github.com/Vullki/capstan/releases/tag/v1.7.0), marked Latest, on 2026-12-21 with `Capstan-1.7.0-Setup.exe` (27,516,409 bytes, SHA-256 `20670827823164e52cf191b0308bf3262e24a460e2e7286d9254e581ccaa90ca`, the same as GitHub's own digest after upload).
+- **Microsoft Store:** `Capstan-1.7.0.msix` (32,758,676 bytes) sent on 2026-12-21 through the Microsoft Store Developer CLI, with "What's new" notes, set to publish as soon as it passes certification.
+- **Feedback page:** the button opens `vullki.com/feedback/`, which went live the same day, before this release.
+
 ### Added
 - **Decision models get their own type.** They return a probability for each option you give them instead of chatting (Clef, Bosun, Torchcast Decision, LiquidAI d1…). A **Decision** badge on search rows and repo pages, a **Decision** chip in the type filter, and `capstan search --type decision`. Hugging Face has no pipeline tag for them, so Capstan reads the community `decision-model` tag, or a decision word in the repo name plus a decision tag (`typed-decisions`, `jevbench`…). On a repo page, a GGUF port that lost the `decision-model` tag but still carries a decision tag is checked against its base models (up to two steps back).
 - **Does this file declare a decision head?** After the fit check reads a decision model's GGUF header, the note under the fit light says what the file holds: "Declares a decision head (clef)", or "No decision head in this file: check the model card for how to run it". `capstan check` prints the same line. Some decision GGUFs are only the weights and need the publisher's own runtime.
