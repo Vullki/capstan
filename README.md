@@ -219,6 +219,10 @@ The icon draws the capstan's job: a brushed-silver block lowered into its bay. S
 - **Fit lights are for GGUF.** Other formats download fine but show no estimate.
 - **NVIDIA only** for VRAM readings (NVML).
 
+## Feedback
+
+Found a bug, or have an idea? Press **Feedback** in the left rail (it opens [vullki.com/feedback](https://vullki.com/feedback/?tool=capstan) in your browser), or [open an issue](https://github.com/Vullki/capstan/issues) here.
+
 ## Credits
 
 - [huggingface_hub](https://github.com/huggingface/huggingface_hub) · [pywebview](https://pywebview.flowrl.com/) · [psutil](https://github.com/giampaolo/psutil) · [nvidia-ml-py](https://pypi.org/project/nvidia-ml-py/)

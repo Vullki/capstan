@@ -117,7 +117,7 @@
     if (view !== 'repo') state.prevView = view === state.view ? state.prevView : state.view;
     state.view = view;
     $$('[data-pane]').forEach((p) => p.classList.toggle('is-active', p.dataset.pane === view));
-    $$('.rail__btn').forEach((b) => b.classList.toggle('is-active', b.dataset.view === (view === 'repo' ? 'search' : view)));
+    $$('.rail__btn[data-view]').forEach((b) => b.classList.toggle('is-active', b.dataset.view === (view === 'repo' ? 'search' : view)));
     window.DPMist?.level(view === 'search' && !state.q ? 0.32 : 0.2);
     if (view === 'library') loadLibrary();
     if (view === 'settings') renderSettings();
@@ -738,7 +738,8 @@
       e.preventDefault();
       call('begin_resize', g.dataset.grip);
     }));
-    $$('.rail__btn').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+    $$('.rail__btn[data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+    $('[data-feedback]').addEventListener('click', () => call('feedback'));
 
     const q = $('[data-q]');
     q.addEventListener('input', () => { state.q = q.value; if (state.view !== 'search') show('search'); searchSoon(); });

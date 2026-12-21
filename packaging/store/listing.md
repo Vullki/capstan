@@ -45,7 +45,7 @@ An NVIDIA GPU is needed for the VRAM readings and fit lights. Without one, searc
 
 ## What's new in this version
 
-1.7.0: decision models. Capstan now recognises decision models (Clef, Bosun, Torchcast Decision and others), which return a probability for each option you give them instead of chatting. They get a Decision badge and a Decision filter, and after the fit check Capstan says whether the GGUF file declares a decision head. The capstan command has the same: capstan search --type decision.
+1.7.0: decision models. Capstan now recognises decision models (Clef, Bosun, Torchcast Decision and others), which return a probability for each option you give them instead of chatting. They get a Decision badge and a Decision filter, and after the fit check Capstan says whether the GGUF file declares a decision head. The capstan command has the same: capstan search --type decision. New Feedback button in the left rail: it opens VULLKI's feedback page in your browser, to report a bug, suggest an idea or tell us what you think.
 
 ## Product features (one per line)
 

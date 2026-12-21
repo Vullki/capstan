@@ -10,7 +10,7 @@ import threading
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
-from core import account, check, fonts, hub, machine, store
+from core import account, check, feedback, fonts, hub, machine, store
 from core.downloads import Queue
 
 from version import VERSION  # noqa: E402  (one place: app/version.py)
@@ -252,6 +252,11 @@ class Api:
     def open_url(self, url):
         if url.startswith("https://huggingface.co/"):
             webbrowser.open(url)
+        return True
+
+    def feedback(self):
+        """The Feedback button: the shared VULLKI feedback page, in the user's browser."""
+        webbrowser.open(feedback.link(VERSION))
         return True
 
     @_safe
