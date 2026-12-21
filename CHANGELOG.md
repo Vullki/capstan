@@ -8,7 +8,7 @@ Design: `docs/superpowers/specs/2026-12-18-decision-model-type-design.md`; plan:
 
 ### Released
 - **GitHub:** [v1.7.0](https://github.com/Vullki/capstan/releases/tag/v1.7.0), marked Latest, on 2026-12-21 with `Capstan-1.7.0-Setup.exe` (27,516,409 bytes, SHA-256 `20670827823164e52cf191b0308bf3262e24a460e2e7286d9254e581ccaa90ca`, the same as GitHub's own digest after upload).
-- **Microsoft Store:** `Capstan-1.7.0.msix` (32,758,676 bytes) sent on 2026-12-21 through the Microsoft Store Developer CLI, with "What's new" notes, set to publish as soon as it passes certification.
+- **Microsoft Store:** `Capstan-1.7.0.msix` (32,758,676 bytes) sent on 2026-12-21 through the Microsoft Store Developer CLI, with "What's new" notes, set to publish as soon as it passes certification. **Passed certification and published** the same day, about 25 minutes after it was sent (Microsoft's "Your submission is processed" email; the Store API reports Published).
 - **Feedback page:** the button opens `vullki.com/feedback/`, which went live the same day, before this release.
 
 ### Added
